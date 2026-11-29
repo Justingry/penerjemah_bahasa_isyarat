@@ -9,6 +9,8 @@ import time
 
 import cv2
 import mediapipe as mp
+from mediapipe.tasks import python
+from mediapipe.tasks.python import vision
 
 UDP_ADDR = ("127.0.0.1", 5052)
 
@@ -18,6 +20,16 @@ BRIGHT_ON, BRIGHT_OFF = 200, 185  # masuk TERLALU_TERANG jika > 200, keluar jika
 EMA_ALPHA = 0.2                   # penghalusan nilai kecerahan
 
 TIPS, PIPS = [8, 12, 16, 20], [6, 10, 14, 18]  # telunjuk, tengah, manis, kelingking
+
+# Pengganti mp_hands.HAND_CONNECTIONS
+HAND_CONNECTIONS = [
+    (0, 1), (1, 2), (2, 3), (3, 4),
+    (0, 5), (5, 6), (6, 7), (7, 8),
+    (5, 9), (9, 10), (10, 11), (11, 12),
+    (9, 13), (13, 14), (14, 15), (15, 16),
+    (13, 17), (17, 18), (18, 19), (19, 20),
+    (0, 17),
+]
 
 
 class LightingAgent:
@@ -64,6 +76,17 @@ def count_fingers(lm, label):
     return up + int(thumb_open)
 
 
+def draw_landmarks(frame, lm):
+    """Pengganti mp_draw.draw_landmarks untuk MediaPipe Tasks API."""
+    h, w, _ = frame.shape
+    for a, b in HAND_CONNECTIONS:
+        p1, p2 = lm[a], lm[b]
+        cv2.line(frame, (int(p1.x * w), int(p1.y * h)),
+                 (int(p2.x * w), int(p2.y * h)), (0, 255, 0), 2)
+    for p in lm:
+        cv2.circle(frame, (int(p.x * w), int(p.y * h)), 4, (0, 0, 255), -1)
+
+
 def main():
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
@@ -71,12 +94,18 @@ def main():
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     agent = LightingAgent()
-    mp_hands, mp_draw = mp.solutions.hands, mp.solutions.drawing_utils
     prev_t = time.time()
 
-    with mp_hands.Hands(max_num_hands=2, model_complexity=1,
-                        min_detection_confidence=0.6,
-                        min_tracking_confidence=0.6) as hands:
+    # Pengganti mp_hands.Hands(...)
+    options = vision.HandLandmarkerOptions(
+        base_options=python.BaseOptions(model_asset_path="hand_landmarker.task"),
+        num_hands=2,
+        min_hand_detection_confidence=0.6,
+        min_hand_presence_confidence=0.6,
+        min_tracking_confidence=0.6,
+    )
+
+    with vision.HandLandmarker.create_from_options(options) as hands:
         try:
             while True:
                 ok, frame = cap.read()
@@ -86,14 +115,17 @@ def main():
                 frame = cv2.flip(frame, 1)  # mirror/selfie view
 
                 light = agent.update(frame)
-                result = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                mp_img = mp.Image(
+                    image_format=mp.ImageFormat.SRGB,
+                    data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB),
+                )
+                result = hands.detect(mp_img)
 
                 hands_data = []
-                if result.multi_hand_landmarks:
-                    for hlm, hd in zip(result.multi_hand_landmarks, result.multi_handedness):
-                        label = hd.classification[0].label
-                        score = float(hd.classification[0].score)
-                        lm = hlm.landmark
+                if result.hand_landmarks:
+                    for lm, hd in zip(result.hand_landmarks, result.handedness):
+                        label = hd[0].category_name
+                        score = float(hd[0].score)
                         hands_data.append({
                             "handedness": label,
                             "score": round(score, 2),
@@ -101,7 +133,7 @@ def main():
                             "landmarks": [[round(p.x, 4), round(p.y, 4), round(p.z, 4)]
                                           for p in lm],  # 21 titik, normalisasi 0-1
                         })
-                        mp_draw.draw_landmarks(frame, hlm, mp_hands.HAND_CONNECTIONS)
+                        draw_landmarks(frame, lm)
 
                 payload = {"hand_detected": bool(hands_data),
                            "hands": hands_data, "lighting": light}
