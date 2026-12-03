@@ -12,10 +12,9 @@ import time
 import cv2
 import mediapipe as mp
 
-from gesture_utils import normalize_landmarks
+from gesture_utils import build_features, N_FEATURES
 
-# GANTI dengan 4+ kelas gestur yang sudah kalian tentukan
-CLASSES = ["kelas_1", "kelas_2", "kelas_3", "kelas_4"]
+CLASSES = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "OK", "MANTAP", "KURANG MANTAP"]
 OUT_FILE = os.path.join(os.path.dirname(__file__), "data", "gestures.csv")
 
 
@@ -25,7 +24,7 @@ def main():
     f = open(OUT_FILE, "a", newline="")
     writer = csv.writer(f)
     if new_file:
-        writer.writerow(["label"] + [f"{a}{i}" for i in range(21) for a in "xyz"])
+          writer.writerow(["label"] + [f"f{i}" for i in range(N_FEATURES)])
 
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
@@ -35,7 +34,7 @@ def main():
     current, auto, last_auto = 0, False, 0.0
     mp_hands, mp_draw = mp.solutions.hands, mp.solutions.drawing_utils
 
-    with mp_hands.Hands(max_num_hands=1, min_detection_confidence=0.6,
+    with mp_hands.Hands(max_num_hands=2, min_detection_confidence=0.6,
                         min_tracking_confidence=0.6) as hands:
         try:
             while True:
@@ -45,12 +44,10 @@ def main():
                 frame = cv2.flip(frame, 1)
                 res = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
-                vec = None
+                vec, _ = build_features(res.multi_hand_landmarks, res.multi_handedness)
                 if res.multi_hand_landmarks:
-                    hlm = res.multi_hand_landmarks[0]
-                    label = res.multi_handedness[0].classification[0].label
-                    vec = normalize_landmarks(hlm.landmark, label)
-                    mp_draw.draw_landmarks(frame, hlm, mp_hands.HAND_CONNECTIONS)
+                    for hlm in res.multi_hand_landmarks:
+                        mp_draw.draw_landmarks(frame, hlm, mp_hands.HAND_CONNECTIONS)
 
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
