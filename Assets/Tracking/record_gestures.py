@@ -20,6 +20,12 @@ OUT_FILE = os.path.join(os.path.dirname(__file__), "data", "gestures.csv")
 
 def main():
     os.makedirs(os.path.dirname(OUT_FILE), exist_ok=True)
+    counts = {c: 0 for c in CLASSES}
+    if os.path.exists(OUT_FILE):
+        with open(OUT_FILE, newline="") as rf:
+            for row in list(csv.reader(rf))[1:]:
+                if row and row[0] in counts:
+                    counts[row[0]] += 1
     new_file = not os.path.exists(OUT_FILE)
     f = open(OUT_FILE, "a", newline="")
     writer = csv.writer(f)
@@ -54,8 +60,10 @@ def main():
                     break
                 if key == ord("c"):
                     auto = not auto
-                if ord("1") <= key <= ord("9") and key - ord("1") < len(CLASSES):
-                    current = key - ord("1")
+                if key == ord("n"):
+                    current = (current + 1) % len(CLASSES)
+                if key == ord("b"):
+                    current = (current - 1) % len(CLASSES)
 
                 now = time.time()
                 want_save = (key == ord(" ")) or (auto and now - last_auto > 0.1)
@@ -64,12 +72,12 @@ def main():
                     counts[CLASSES[current]] += 1
                     last_auto = now
 
-                cv2.putText(frame, f"Kelas: [{current + 1}] {CLASSES[current]}  {'REC' if auto else ''}",
+                cv2.putText(frame, f"Kelas {current + 1}/{len(CLASSES)}: {CLASSES[current]}  "
+                            f"({counts[CLASSES[current]]} sampel)  {'REC' if auto else ''}",
                             (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-                cv2.putText(frame, "Tangan: " + ("OK" if vec is not None else "tidak terdeteksi"),
+                cv2.putText(frame, "Tangan: " + ("OK" if vec is not None else "tidak terdeteksi")
+                                   + f"   total: {sum(counts.values())}",
                             (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-                cv2.putText(frame, " | ".join(f"{c}:{n}" for c, n in counts.items()),
-                            (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
                 cv2.imshow("Rekam Gestur", frame)
         finally:
             f.close()
