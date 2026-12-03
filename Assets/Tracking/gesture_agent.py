@@ -13,6 +13,7 @@ class AgentConfig:
     hand_lost_s: float = 0.5     # tangan hilang selama ini -> HAND_LOST
     uncertain_s: float = 1.5     # ragu selama ini -> minta ulangi gestur
     light_penalty: float = 0.7   # pengali confidence saat cahaya buruk
+    fallback_s: float = 5.0      # masalah berlangsung selama ini -> sarankan input manual
 
 
 MESSAGES = {
@@ -38,6 +39,8 @@ class GestureAgent:
         self.low_since = None
         self.blocked = None
         self._cancel_flag = False
+        self.problem_since = None
+        self._now = 0.0
 
     def cancel(self):
         """Dipanggil saat pengguna membatalkan hasil terjemahan."""
@@ -58,14 +61,26 @@ class GestureAgent:
             status, self._cancel_flag = "CANCELLED", False
         light = [LIGHT_MESSAGES[w] for w in warnings if w in LIGHT_MESSAGES]
         msg = light[0] if light and status != "CONFIRMED" else MESSAGES[status]
+
+        problem = status == "UNCERTAIN" or (bool(light) and status != "CONFIRMED")
+        if problem:
+            if self.problem_since is None:
+                self.problem_since = self._now
+        else:
+            self.problem_since = None
+        suggest = (self.problem_since is not None
+                   and self._now - self.problem_since >= self.cfg.fallback_s)
+
         return {"status": status, "label": label, "new_label": new,
                 "confidence": round(conf, 3), "margin": round(margin, 3),
-                "warnings": warnings, "message": msg}
+                "warnings": warnings, "message": msg,
+                "suggest_fallback": suggest}
 
     def step(self, scores, hand_score=1.0, light_state="CUKUP", now=None):
         """scores: {label: probabilitas} dari klasifikasi, atau None/{} jika tangan tidak ada."""
         c = self.cfg
         now = time.time() if now is None else now
+        self._now = now
         if self.last_seen is None:
             self.last_seen = now
 
@@ -89,18 +104,18 @@ class GestureAgent:
         ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
         top, p1 = ranked[0]
         p2 = ranked[1][1] if len(ranked) > 1 else 0.0
-        conf = p1 * hand_score * lf                      # (1) confidence dari data asli
+        conf = p1 * hand_score * lf                      # (2) ukuran kelayakan dari data
         margin = p1 - p2
-        strong = conf >= c.conf_on and margin >= c.min_margin   # (2) batas bertindak
+        strong = conf >= c.conf_on and margin >= c.min_margin   # (3) batas bertindak
 
-        # (4) label yang baru dibatalkan tidak langsung dikunci lagi
+        # (5) label yang baru dibatalkan tidak langsung dikunci lagi
         if self.blocked is not None:
             if top == self.blocked:
                 return self._out("SEARCHING", None, conf, margin, False, warnings)
             self.blocked = None
 
         if self.locked:
-            # (3) histeresis: ganti label butuh ambang naik + N frame + jeda minimum
+            # (4) kestabilan: ganti label butuh ambang naik + N frame + jeda minimum
             if top != self.locked and strong and now - self.locked_at >= c.min_hold_s:
                 self._count(top)
                 if self.cand_n >= c.confirm_frames:
@@ -135,7 +150,7 @@ class GestureAgent:
         self.cand, self.cand_n = None, 0
         if self.low_since is None:
             self.low_since = now
-        if now - self.low_since >= c.uncertain_s:        # (4) gagal/ragu
+        if now - self.low_since >= c.uncertain_s:        # (5) gagal/ragu
             return self._out("UNCERTAIN", None, conf, margin, False,
                              warnings + ["LOW_CONFIDENCE"])
         return self._out("SEARCHING", None, conf, margin, False, warnings)

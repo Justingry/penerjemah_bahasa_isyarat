@@ -54,4 +54,13 @@ assert o["label"] is None                       # tidak langsung terkunci lagi
 o, t = feed(ag, B, 6, t)
 assert o["label"] == "B"
 
+# 6: jalan lain disarankan setelah masalah berlangsung lama
+ag = GestureAgent()
+o, t = feed(ag, AMBIG, 25, 0.0)
+assert o["suggest_fallback"] is False
+o, t = feed(ag, AMBIG, 150, t)
+assert o["suggest_fallback"] is True
+o, t = feed(ag, A, 8, t)
+assert o["suggest_fallback"] is False       # masalah selesai, saran hilang
+
 print("Semua uji lulus")
