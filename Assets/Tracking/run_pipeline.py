@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 """Kamera -> MediaPipe (Tasks API) -> klasifikasi -> GestureAgent -> UDP ke Unity.
-=======
-"""Kamera -> MediaPipe -> klasifikasi -> GestureAgent -> UDP ke Unity.
->>>>>>> origin/main
 Tombol: x = batalkan label, q = keluar. Unity juga bisa kirim "CANCEL" ke port 5053."""
 import json
 import os
@@ -11,7 +7,6 @@ import socket
 import cv2
 import joblib
 import mediapipe as mp
-<<<<<<< HEAD
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
@@ -81,26 +76,6 @@ def main():
             "Rekam ulang data dan jalankan train_gestures.py."
         )
 
-=======
-
-from gesture_agent import GestureAgent
-from gesture_utils import build_features
-from hand_lightning import LightingAgent
-
-BASE = os.path.dirname(__file__)
-MODEL = os.path.join(BASE, "model", "gesture_model.joblib")
-UNITY_ADDR = ("127.0.0.1", 5052)
-LISTEN_ADDR = ("127.0.0.1", 5053)
-
-
-def main():
-    model = joblib.load(MODEL)
-    from gesture_utils import N_FEATURES
-    if model.n_features_in_ != N_FEATURES:
-        raise RuntimeError(
-            f"Model dilatih dengan {model.n_features_in_} fitur, kode sekarang {N_FEATURES}. "
-            "Rekam ulang data dan jalankan train_gestures.py.")
->>>>>>> origin/main
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         raise RuntimeError("Webcam tidak bisa dibuka.")
@@ -111,7 +86,6 @@ def main():
     rx.setblocking(False)
 
     agent, light_agent = GestureAgent(), LightingAgent()
-<<<<<<< HEAD
 
     options = vision.HandLandmarkerOptions(
         base_options=python.BaseOptions(model_asset_path=LANDMARKER),
@@ -122,12 +96,6 @@ def main():
     )
 
     with vision.HandLandmarker.create_from_options(options) as hands:
-=======
-    mp_hands, mp_draw = mp.solutions.hands, mp.solutions.drawing_utils
-
-    with mp_hands.Hands(max_num_hands=2, min_detection_confidence=0.6,
-                        min_tracking_confidence=0.6) as hands:
->>>>>>> origin/main
         try:
             while True:
                 ok, frame = cap.read()
@@ -135,7 +103,6 @@ def main():
                     continue
                 frame = cv2.flip(frame, 1)
                 light = light_agent.update(frame)
-<<<<<<< HEAD
 
                 mp_img = mp.Image(
                     image_format=mp.ImageFormat.SRGB,
@@ -153,26 +120,14 @@ def main():
                 )
 
                 vec, hand_score = build_features(compat_landmarks, compat_handedness)
-=======
-                res = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-
-                vec, hand_score = build_features(res.multi_hand_landmarks, res.multi_handedness)
->>>>>>> origin/main
                 scores = None
                 if vec is not None:
                     proba = model.predict_proba([vec])[0]
                     scores = {c: float(p) for c, p in zip(model.classes_, proba)}
-<<<<<<< HEAD
                     for lm in res.hand_landmarks:
                         draw_landmarks(frame, lm)
 
                 try:  # pesan CANCEL dari Unity
-=======
-                    for hlm in res.multi_hand_landmarks:
-                        mp_draw.draw_landmarks(frame, hlm, mp_hands.HAND_CONNECTIONS)
-
-                try:                                   # pesan CANCEL dari Unity
->>>>>>> origin/main
                     data, _ = rx.recvfrom(1024)
                     if data.decode().strip().upper() == "CANCEL":
                         agent.cancel()
@@ -189,7 +144,6 @@ def main():
                 out["lighting"] = light
                 tx.sendto(json.dumps(out).encode("utf-8"), UNITY_ADDR)
 
-<<<<<<< HEAD
                 lines = [
                     f"Status: {out['status']}  Label: {out['label']}",
                     f"Conf: {out['confidence']}  Margin: {out['margin']}",
@@ -206,15 +160,6 @@ def main():
                         (0, 255, 0),
                         2,
                     )
-=======
-                lines = [f"Status: {out['status']}  Label: {out['label']}",
-                         f"Conf: {out['confidence']}  Margin: {out['margin']}",
-                         out["message"] or " ",
-                         "Saran: pakai input manual" if out["suggest_fallback"] else " "]
-                for i, t in enumerate(lines):
-                    cv2.putText(frame, t, (10, 30 + 28 * i), cv2.FONT_HERSHEY_SIMPLEX,
-                                0.65, (0, 255, 0), 2)
->>>>>>> origin/main
                 cv2.imshow("Penerjemah Bahasa Isyarat", frame)
         finally:
             cap.release()
