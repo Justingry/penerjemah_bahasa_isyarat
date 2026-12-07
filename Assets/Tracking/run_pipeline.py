@@ -208,6 +208,7 @@ def main():
 
                 compat_landmarks = None
                 compat_handedness = None
+                hand_pos = None
                 if res.hand_landmarks and res.handedness:
                     resolved = resolve_handedness(res.hand_landmarks, res.handedness)
                     compat_landmarks = []
@@ -226,6 +227,8 @@ def main():
                                 last_two_hands[0],
                                 last_two_hands[1],
                             )
+                    anchor = compat_landmarks[0].landmark[9] 
+                    hand_pos = [round(float(anchor.x), 4), round(float(anchor.y), 4)]
                 else:
                     last_two_hands = None
 
@@ -254,6 +257,7 @@ def main():
 
                 out = agent.step(scores, hand_score, light["state"])
                 out["lighting"] = light
+                out["hand_pos"] = hand_pos
                 tx.sendto(json.dumps(out).encode("utf-8"), UNITY_ADDR)
 
                 n_hands = len(res.hand_landmarks) if res.hand_landmarks else 0
