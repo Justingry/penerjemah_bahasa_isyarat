@@ -208,10 +208,7 @@ def main():
 
                 compat_landmarks = None
                 compat_handedness = None
-<<<<<<< HEAD
                 hand_pos = None
-=======
->>>>>>> origin/main
                 if res.hand_landmarks and res.handedness:
                     resolved = resolve_handedness(res.hand_landmarks, res.handedness)
                     compat_landmarks = []
@@ -230,11 +227,8 @@ def main():
                                 last_two_hands[0],
                                 last_two_hands[1],
                             )
-<<<<<<< HEAD
                     anchor = compat_landmarks[0].landmark[9] 
                     hand_pos = [round(float(anchor.x), 4), round(float(anchor.y), 4)]
-=======
->>>>>>> origin/main
                 else:
                     last_two_hands = None
 
