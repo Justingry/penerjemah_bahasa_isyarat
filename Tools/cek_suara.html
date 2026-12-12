@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Cek Suara Huruf BISINDO</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #1b1b1f; color: #e8e8ea; padding: 24px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  p { color: #9a9aa2; font-size: 13px; margin: 0 0 20px; line-height: 1.5; }
+  code { background: #2a2a31; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; max-width: 560px; }
+  button { background: #2a2a31; color: #e8e8ea; border: 1px solid #3a3a44; border-radius: 8px;
+           padding: 14px 0; font-size: 20px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #34343e; }
+  button.on { background: #2e86c1; border-color: #2e86c1; }
+  audio { display: block; margin-top: 20px; width: 420px; }
+</style>
+<h1>Cek Suara Huruf BISINDO</h1>
+<p>
+  Klik tiap huruf, pastikan yang terdengar sesuai. 25 huruf, tanpa J.<br>
+  Jalankan dari root repo: <code>python -m http.server 8765</code> lalu buka
+  <code>http://127.0.0.1:8765/Tools/cek_suara.html</code><br>
+  Membuka file ini lewat <code>file://</code> tidak akan berbunyi karena browser memblokir audio lintas folder.
+</p>
+<div class="grid" id="g"></div>
+<audio id="p" controls></audio>
+<script>
+const HURUF = "ABCDEFGHIKLMNOPQRSTUVWXYZ";
+const DIR = "../Assets/Audio/Huruf/";
+const player = document.getElementById("p");
+const g = document.getElementById("g");
+let cur = null;
+HURUF.split("").forEach(h => {
+  const b = document.createElement("button");
+  b.textContent = h;
+  b.onclick = () => {
+    if (cur) cur.classList.remove("on");
+    cur = b; b.classList.add("on");
+    player.src = DIR + h + ".wav";
+    player.play().catch(e => alert("Gagal putar " + h + ".wav: " + e.message));
+  };
+  g.appendChild(b);
+});
+</script>
