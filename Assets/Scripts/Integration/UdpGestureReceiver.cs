@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -36,16 +37,18 @@ public class UdpGestureReceiver : MonoBehaviour
     public string remoteHost = "127.0.0.1";
     public int commandPort = 5053;
 
-    public UnityEvent<AgentPacket> onPacketReceived;
+    [Header("Status Koneksi (Read-Only)")]
+    public int packetsReceived;
+    public string lastStatus = "-";
+    public string lastLabel = "-";
+
+    public UnityEvent<AgentPacket> onPacketReceived = new UnityEvent<AgentPacket>();
 
     private UdpClient _rx;
     private UdpClient _tx;
     private Thread _thread;
     private volatile bool _running;
-
-    private readonly object _lock = new object();
-    private AgentPacket _latest;
-    private bool _dirty;
+    private readonly ConcurrentQueue<string> _queue = new ConcurrentQueue<string>();
 
     private void Start()
     {
@@ -57,43 +60,49 @@ public class UdpGestureReceiver : MonoBehaviour
 
     private void ReceiveLoop()
     {
-        _rx = new UdpClient(listenPort);
-        IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
-
-        while (_running)
+        try
         {
-            try
+            _rx = new UdpClient(listenPort);
+            IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
+
+            while (_running)
             {
                 byte[] data = _rx.Receive(ref ep);
                 string json = Encoding.UTF8.GetString(data);
-                AgentPacket pkt = JsonUtility.FromJson<AgentPacket>(json);
-                lock (_lock)
-                {
-                    _latest = pkt;
-                    _dirty = true;
-                }
+                _queue.Enqueue(json);
             }
-            catch (SocketException)
-            {
-                // Socket ditutup saat berhenti
-            }
+        }
+        catch (SocketException ex)
+        {
+            if (_running)
+                Debug.LogError($"[UdpGestureReceiver] Gagal mendengar port {listenPort}: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            if (_running)
+                Debug.LogError($"[UdpGestureReceiver] Error receive: {ex.Message}");
         }
     }
 
     private void Update()
     {
-        AgentPacket pkt = null;
-        lock (_lock)
+        while (_queue.TryDequeue(out string json))
         {
-            if (_dirty)
+            try
             {
-                pkt = _latest;
-                _dirty = false;
+                AgentPacket pkt = JsonUtility.FromJson<AgentPacket>(json);
+                if (pkt == null) continue;
+
+                packetsReceived++;
+                lastStatus = pkt.status;
+                lastLabel = string.IsNullOrEmpty(pkt.label) ? "-" : pkt.label;
+                onPacketReceived?.Invoke(pkt);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[UdpGestureReceiver] Gagal parse JSON: {ex.Message}");
             }
         }
-
-        if (pkt != null)
-            onPacketReceived?.Invoke(pkt);
     }
 
     public void SendCancel()
