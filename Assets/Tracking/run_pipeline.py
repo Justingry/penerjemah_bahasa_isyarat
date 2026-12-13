@@ -1,5 +1,8 @@
 """Kamera -> MediaPipe (VIDEO mode + Adaptive Smoothing) -> klasifikasi -> GestureAgent -> UDP ke Unity.
-Tombol: x = batalkan label, q = keluar. Unity juga bisa kirim "CANCEL" ke port 5053."""
+Port 5052: JSON keputusan agen + hand_pos.
+Port 5053: terima perintah "CANCEL" dari Unity.
+Port 5054: stream video JPEG (+ garis tracking tangan) ke WebcamBackground Unity tanpa OBS.
+Tombol (jika jendela OpenCV aktif): x = batalkan label, q = keluar."""
 import json
 import os
 import socket
@@ -21,9 +24,13 @@ MODEL = os.path.join(BASE, "model", "gesture_model.joblib")
 LANDMARKER = os.path.join(BASE, "hand_landmarker.task")
 UNITY_ADDR = ("127.0.0.1", 5052)
 LISTEN_ADDR = ("127.0.0.1", 5053)
+VIDEO_ADDR = ("127.0.0.1", 5054)
 
 CAM_WIDTH = 640
 CAM_HEIGHT = 480
+STREAM_VIDEO_TO_UNITY = True
+DRAW_LANDMARKS_ON_STREAM = True  # Tampilkan garis tracking tangan pada kamera di Unity
+SHOW_PREVIEW = True              # Ubah ke False jika ingin lebih ringan saat jalan bersama Unity
 
 HAND_CONNECTIONS = [
     (0, 1), (1, 2), (2, 3), (3, 4),
@@ -189,6 +196,11 @@ def main():
     last_ts_ms = 0
     last_two_hands = None
 
+    print(
+        "Pipeline aktif. Kirim data ke Unity port 5052 & video ke port 5054. "
+        "Tekan 'q' (atau Ctrl+C) untuk keluar."
+    )
+
     try:
         with vision.HandLandmarker.create_from_options(options) as hands:
             while True:
@@ -196,6 +208,8 @@ def main():
                 if not ok:
                     continue
                 frame = cv2.flip(frame, 1)
+
+                # Evaluasi cahaya dan deteksi tangan pada frame asli sebelum digambar skeleton
                 light = light_agent.update(frame)
 
                 rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
@@ -208,13 +222,15 @@ def main():
 
                 compat_landmarks = None
                 compat_handedness = None
-<<<<<<< HEAD
                 hand_pos = None
+<<<<<<< HEAD
+=======
 =======
 <<<<<<< HEAD
                 hand_pos = None
 =======
 >>>>>>> origin/main
+>>>>>>> main
 >>>>>>> main
                 if res.hand_landmarks and res.handedness:
                     resolved = resolve_handedness(res.hand_landmarks, res.handedness)
@@ -224,7 +240,8 @@ def main():
                         smooth_lm = smoother.smooth(lbl, raw_lm, now)
                         compat_landmarks.append(_LandmarkListAdapter(smooth_lm))
                         compat_handedness.append(_HandednessAdapter(lbl, sc))
-                        draw_landmarks(frame, smooth_lm, lbl)
+                        if SHOW_PREVIEW or DRAW_LANDMARKS_ON_STREAM:
+                            draw_landmarks(frame, smooth_lm, lbl)
 
                     if len(compat_landmarks) == 2:
                         last_two_hands = (compat_landmarks, compat_handedness, now)
@@ -234,18 +251,24 @@ def main():
                                 last_two_hands[0],
                                 last_two_hands[1],
                             )
-<<<<<<< HEAD
+
+                    anchor = compat_landmarks[0].landmark[9]
+                    hand_pos = [round(float(anchor.x), 4), round(float(anchor.y), 4)]
+
                     anchor = compat_landmarks[0].landmark[9] 
                     hand_pos = [round(float(anchor.x), 4), round(float(anchor.y), 4)]
-=======
-<<<<<<< HEAD
-                    anchor = compat_landmarks[0].landmark[9] 
-                    hand_pos = [round(float(anchor.x), 4), round(float(anchor.y), 4)]
-=======
->>>>>>> origin/main
->>>>>>> main
+
                 else:
                     last_two_hands = None
+
+                # Kirim frame kamera + garis tracking tangan (tanpa teks OpenCV) ke Unity
+                if STREAM_VIDEO_TO_UNITY:
+                    small = cv2.resize(frame, (480, 360))
+                    ok_jpg, buf = cv2.imencode(
+                        ".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 60]
+                    )
+                    if ok_jpg and len(buf) < 60000:
+                        tx.sendto(buf.tobytes(), VIDEO_ADDR)
 
                 vec, hand_score = build_features(compat_landmarks, compat_handedness)
                 scores = None
@@ -264,35 +287,38 @@ def main():
                     except (BlockingIOError, ConnectionResetError):
                         pass
 
-                key = cv2.waitKey(1) & 0xFF
-                if key == ord("q"):
-                    break
-                if key == ord("x"):
-                    agent.cancel()
-
                 out = agent.step(scores, hand_score, light["state"])
                 out["lighting"] = light
                 out["hand_pos"] = hand_pos
                 tx.sendto(json.dumps(out).encode("utf-8"), UNITY_ADDR)
 
-                n_hands = len(res.hand_landmarks) if res.hand_landmarks else 0
-                lines = [
-                    f"Status: {out['status']}  Label: {out['label']}  |  Tangan: {n_hands} (hScore: {hand_score:.2f})",
-                    f"Raw: {raw_top}  |  Conf: {out['confidence']}  Margin: {out['margin']}",
-                    out["message"] or " ",
-                    "Saran: pakai input manual" if out.get("suggest_fallback") else " ",
-                ]
-                for i, t in enumerate(lines):
-                    cv2.putText(
-                        frame,
-                        t,
-                        (10, 30 + 28 * i),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.6,
-                        (0, 255, 0),
-                        2,
-                    )
-                cv2.imshow("Penerjemah Bahasa Isyarat", frame)
+                if SHOW_PREVIEW:
+                    n_hands = len(res.hand_landmarks) if res.hand_landmarks else 0
+                    lines = [
+                        f"Status: {out['status']}  Label: {out['label']}  |  Tangan: {n_hands} (hScore: {hand_score:.2f})",
+                        f"Raw: {raw_top}  |  Conf: {out['confidence']}  Margin: {out['margin']}",
+                        out["message"] or " ",
+                        "Saran: pakai input manual" if out.get("suggest_fallback") else " ",
+                    ]
+                    for i, t in enumerate(lines):
+                        cv2.putText(
+                            frame,
+                            t,
+                            (10, 30 + 28 * i),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.6,
+                            (0, 255, 0),
+                            2,
+                        )
+                    cv2.imshow("Penerjemah Bahasa Isyarat", frame)
+
+                    key = cv2.waitKey(1) & 0xFF
+                    if key == ord("q"):
+                        break
+                    if key == ord("x"):
+                        agent.cancel()
+    except KeyboardInterrupt:
+        pass
     finally:
         cap.release()
         tx.close()
