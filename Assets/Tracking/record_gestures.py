@@ -19,7 +19,7 @@ from gesture_utils import N_FEATURES, build_features
 CLASSES = [
     "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
     "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-    "OK", "MANTAP", "KURANG MANTAP",
+    "OK", "MANTAP", "KURANG MANTAP", "NETRAL"
 ]
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_FILE = os.path.join(BASE_DIR, "data", "gestures.csv")
