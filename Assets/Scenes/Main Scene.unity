@@ -1503,7 +1503,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_PlayOnAwake: 1
+  m_PlayOnAwake: 0
   m_Volume: 1
   m_Pitch: 1
   Loop: 0
@@ -1626,10 +1626,32 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 281827175b5e19f489c8216e05fd1239, type: 3}
   - {fileID: 8300000, guid: b4819639a5256b941a42ee6d47868722, type: 3}
   - {fileID: 8300000, guid: 511bf13bf9f4e1d4db3280ca2beb36bf, type: 3}
+  jClip: {fileID: 8300000, guid: dac16bb68e0302848b8e440631f68226, type: 3}
+  extraClips:
+  - label: MANTAP
+    clip: {fileID: 8300000, guid: 8e46b584f69dca64b8c599c010bbee6a, type: 3}
+  - label: KURANG MANTAP
+    clip: {fileID: 8300000, guid: 184933041a24e2845a8975468cbcf380, type: 3}
+  - label: OK
+    clip: {fileID: 8300000, guid: 85498f0a6b26acd479bcd43ed5c3945b, type: 3}
+  - label: HALO
+    clip: {fileID: 8300000, guid: 5eea8bc6f9567f74fa92113b10ff5708, type: 3}
+  - label: SELAMAT PAGI
+    clip: {fileID: 8300000, guid: afaeb383a0ea69047b8b93faca809c58, type: 3}
+  - label: AKU
+    clip: {fileID: 8300000, guid: 8d21669e3c6df844084664096201e47c, type: 3}
+  - label: KAMU
+    clip: {fileID: 8300000, guid: a3ae9f5b672a9e34fa358181e3d9c1ce, type: 3}
+  - label: SAYA
+    clip: {fileID: 8300000, guid: 2ab12522bd78e9941bcebf8ca01c554c, type: 3}
   source: {fileID: 1031002184}
   enableHapticClick: 1
+  hapticClickVolume: 0.45
+  hapticGapSeconds: 0.06
+  voiceVolume: 1
   labelText: {fileID: 2118621693}
   messageText: {fileID: 570135266}
+  allowKeyboardTest: 1
 --- !u!114 &1031002186
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1643,7 +1665,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   receiver: {fileID: 0}
-  feedback: {fileID: 0}
+  feedback: {fileID: 1031002185}
   mainCamera: {fileID: 0}
   letterSpawner: {fileID: 1031002190}
   wordReader: {fileID: 1031002189}
