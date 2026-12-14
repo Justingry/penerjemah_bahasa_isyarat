@@ -915,6 +915,54 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 636929638}
   m_CullTransparentMesh: 1
+--- !u!1 &713838077
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 713838079}
+  - component: {fileID: 713838078}
+  m_Layer: 0
+  m_Name: PapanSusun
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &713838078
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 713838077}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bca09e0f7ca06b4448cf9e21ae5a3e18, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  boardSize: {x: 8.8, y: 2.4}
+  wallHeight: 10
+  wallThickness: 0.5
+  floorThickness: 0.5
+--- !u!4 &713838079
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 713838077}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -1.5, z: -2.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &769546148
 GameObject:
   m_ObjectHideFlags: 0
@@ -1419,6 +1467,8 @@ GameObject:
   - component: {fileID: 1031002185}
   - component: {fileID: 1031002184}
   - component: {fileID: 1031002183}
+  - component: {fileID: 1031002190}
+  - component: {fileID: 1031002189}
   m_Layer: 0
   m_Name: _Managers
   m_TagString: Untagged
@@ -1595,6 +1645,8 @@ MonoBehaviour:
   receiver: {fileID: 0}
   feedback: {fileID: 0}
   mainCamera: {fileID: 0}
+  letterSpawner: {fileID: 1031002190}
+  wordReader: {fileID: 1031002189}
   arAnchorObject: {fileID: 0}
   anchorDepth: 2.5
   anchorSmoothSpeed: 18
@@ -1637,6 +1689,43 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1031002189
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031002182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 668311293c5d46242a0b0ca3ce7e025b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  wordText: {fileID: 107256696}
+  mergeDistance: 0.5
+  spaceDistance: 1.6
+  rowHeight: 0.75
+  showFallbackOverlay: 1
+--- !u!114 &1031002190
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031002182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 12ce762d5321e87498948ec97a7a971a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  blockPrefab: {fileID: 4287523990256256863, guid: c6a48265de7bceb4e8452d0d1cd8a76c, type: 3}
+  blockMaterial: {fileID: 2100000, guid: 34decbf12ab291548b59f0b18b45d912, type: 2}
+  blockSize: 0.8
+  spawnOrigin: {x: 0, y: 3.2, z: -2.5}
+  spawnSpacing: 0.9
+  spawnHalfWidth: 3.6
+  maxBlocks: 20
+  allowKeyboardTest: 1
 --- !u!1 &1075255704
 GameObject:
   m_ObjectHideFlags: 0
@@ -2525,3 +2614,4 @@ SceneRoots:
   - {fileID: 954040897}
   - {fileID: 1075255708}
   - {fileID: 1031002188}
+  - {fileID: 713838079}

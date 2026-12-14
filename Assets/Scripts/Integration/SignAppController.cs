@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class SignAppController : MonoBehaviour
 {
@@ -7,6 +8,8 @@ public class SignAppController : MonoBehaviour
     public UdpGestureReceiver receiver;
     public FeedbackController feedback;
     public Camera mainCamera;
+    public LetterSpawner letterSpawner;
+    public WordReader wordReader;
 
     [Header("Registrasi AR (Menempel pada Tangan)")]
     public Transform arAnchorObject;
@@ -25,6 +28,12 @@ public class SignAppController : MonoBehaviour
         if (receiver == null) receiver = GetComponent<UdpGestureReceiver>();
         if (feedback == null) feedback = GetComponent<FeedbackController>();
         if (mainCamera == null) mainCamera = Camera.main;
+        if (letterSpawner == null) letterSpawner = GetComponent<LetterSpawner>();
+        if (letterSpawner == null) letterSpawner = FindObjectOfType<LetterSpawner>();
+        if (wordReader == null) wordReader = GetComponent<WordReader>();
+        if (wordReader == null) wordReader = FindObjectOfType<WordReader>();
+        if (wordReader != null && wordReader.wordText == null && sentenceText != null)
+            wordReader.wordText = sentenceText;
         if (arAnchorObject == null)
         {
             GameObject anchorObj = GameObject.Find("AR_HandAnchor");
@@ -46,7 +55,8 @@ public class SignAppController : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Backspace))
+        var kb = Keyboard.current;
+        if (kb != null && kb[Key.Backspace].wasPressedThisFrame)
             CancelLast();
     }
 
@@ -67,13 +77,19 @@ public class SignAppController : MonoBehaviour
         if (feedback != null)
             feedback.Apply(pkt.label, pkt.new_label, pkt.message);
 
-        // 5. Susun kalimat terjemahan saat label baru terkunci
+        // 5. Munculkan balok huruf fisik & susun kalimat saat label baru terkunci
         if (pkt.new_label && !string.IsNullOrEmpty(pkt.label))
         {
             Debug.Log($"[Trigger run_pipeline] Label terkunci: {pkt.label} (conf={pkt.confidence:F2})");
-            _sentence += pkt.label;
-            if (sentenceText != null)
-                sentenceText.text = _sentence;
+            if (letterSpawner != null)
+                letterSpawner.Spawn(pkt.label);
+
+            if (wordReader == null)
+            {
+                _sentence += pkt.label;
+                if (sentenceText != null)
+                    sentenceText.text = _sentence;
+            }
         }
     }
 
@@ -101,7 +117,10 @@ public class SignAppController : MonoBehaviour
         if (receiver != null)
             receiver.SendCancel();
 
-        if (_sentence.Length > 0)
+        if (letterSpawner != null)
+            letterSpawner.RemoveLast();
+
+        if (wordReader == null && _sentence.Length > 0)
         {
             _sentence = _sentence.Substring(0, _sentence.Length - 1);
             if (sentenceText != null)
