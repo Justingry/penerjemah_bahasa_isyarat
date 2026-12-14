@@ -13,7 +13,7 @@ def _hand_vec(landmark):
 
 def build_features(multi_landmarks, multi_handedness):
     """Fitur untuk satu atau dua tangan.
-    Return (vektor 131 angka, skor tangan terendah) atau (None, 0.0) jika tidak ada tangan."""
+    Return (vektor 131 angka, rata-rata skor tangan) atau (None, 0.0) jika tidak ada tangan."""
     if not multi_landmarks:
         return None, 0.0
 
@@ -30,6 +30,7 @@ def build_features(multi_landmarks, multi_handedness):
     zero = np.zeros((21, 3), dtype=np.float32)
     if left and right:
         rel = (right[1] - left[1]) / ((left[2] + right[2]) / 2)   # posisi relatif kedua tangan
+        rel[2] = 0.0  # wrist.z MediaPipe relatif terhadap tangan masing-masing, jadi nolkan
     else:
         rel = np.zeros(3, dtype=np.float32)
 
@@ -39,5 +40,6 @@ def build_features(multi_landmarks, multi_handedness):
         rel,
         np.array([1.0 if left else 0.0, 1.0 if right else 0.0], dtype=np.float32),
     ])
-    hand_score = min(s[3] for s in slots.values() if s)
+    active_scores = [s[3] for s in slots.values() if s]
+    hand_score = sum(active_scores) / len(active_scores)
     return vec, hand_score

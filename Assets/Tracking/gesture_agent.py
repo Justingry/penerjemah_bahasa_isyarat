@@ -5,15 +5,17 @@ from dataclasses import dataclass
 
 @dataclass
 class AgentConfig:
-    conf_on: float = 0.80        # ambang naik: boleh mengunci label
-    conf_off: float = 0.60       # ambang turun: label lama dilepas (histeresis)
-    min_margin: float = 0.25     # selisih skor top-1 dan top-2
-    confirm_frames: int = 5      # pengamatan berturut-turut
-    min_hold_s: float = 0.6      # jeda minimum sebelum label boleh berganti
-    hand_lost_s: float = 0.5     # tangan hilang selama ini -> HAND_LOST
-    uncertain_s: float = 1.5     # ragu selama ini -> minta ulangi gestur
-    light_penalty: float = 0.7   # pengali confidence saat cahaya buruk
-    fallback_s: float = 5.0      # masalah berlangsung selama ini -> sarankan input manual
+    conf_on: float = 0.80           # ambang naik: boleh mengunci label
+    conf_off: float = 0.60          # ambang turun: label lama dilepas (histeresis)
+    min_margin: float = 0.25        # selisih skor top-1 dan top-2
+    confirm_frames: int = 5         # pengamatan berturut-turut
+    min_hold_s: float = 0.6         # jeda minimum sebelum label boleh berganti
+    hand_lost_s: float = 0.5        # tangan hilang selama ini -> HAND_LOST
+    uncertain_s: float = 1.5        # ragu selama ini -> minta ulangi gestur
+    light_penalty: float = 0.7      # pengali confidence saat cahaya buruk
+    fallback_s: float = 5.0         # masalah berlangsung selama ini -> sarankan input manual
+    neutral_label: str = "NETRAL"   # kelas pose netral (telapak terbuka / santai)
+    neutral_conf: float = 0.55      # ambang probabilitas agar NETRAL langsung melepas kunci
 
 
 MESSAGES = {
@@ -107,6 +109,14 @@ class GestureAgent:
         conf = p1 * hand_score * lf                      # (2) ukuran kelayakan dari data
         margin = p1 - p2
         strong = conf >= c.conf_on and margin >= c.min_margin   # (3) batas bertindak
+
+        # Pose netral: langsung lepaskan kunci lama tanpa menunggu uncertain_s (1,5 detik)
+        if top == c.neutral_label and p1 >= c.neutral_conf:
+            self.locked = self.cand = self.blocked = None
+            self.cand_n, self.low_since, self.problem_since = 0, None, None
+            return self._out("SEARCHING", None, conf, margin, False, warnings)
+        if top == c.neutral_label:
+            strong = False
 
         # (5) label yang baru dibatalkan tidak langsung dikunci lagi
         if self.blocked is not None:
