@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class SignAppController : MonoBehaviour
 {
-    [Header("Referensi Komponen")]
+    [Header("Referensi Komponen (Otomatis dicari jika kosong)")]
     public UdpGestureReceiver receiver;
     public FeedbackController feedback;
     public Camera mainCamera;
@@ -20,6 +20,18 @@ public class SignAppController : MonoBehaviour
 
     private string _sentence = "";
 
+    private void Awake()
+    {
+        if (receiver == null) receiver = GetComponent<UdpGestureReceiver>();
+        if (feedback == null) feedback = GetComponent<FeedbackController>();
+        if (mainCamera == null) mainCamera = Camera.main;
+        if (arAnchorObject == null)
+        {
+            GameObject anchorObj = GameObject.Find("AR_HandAnchor");
+            if (anchorObj != null) arAnchorObject = anchorObj.transform;
+        }
+    }
+
     private void OnEnable()
     {
         if (receiver != null)
@@ -34,14 +46,13 @@ public class SignAppController : MonoBehaviour
 
     private void Update()
     {
-        // Pembatalan cepat via Backspace
         if (Input.GetKeyDown(KeyCode.Backspace))
             CancelLast();
     }
 
     private void HandlePacket(AgentPacket pkt)
     {
-        // 1. Registrasi AR: tempelkan objek maya pada koordinat jangkar
+        // 1. Registrasi AR: tempelkan objek maya pada koordinat jangkar dari run_pipeline.py
         UpdateAnchor(pkt.hand_pos);
 
         // 2. Tampilkan ukuran kelayakan nyata di layar
@@ -52,13 +63,14 @@ public class SignAppController : MonoBehaviour
         if (fallbackHintObject != null)
             fallbackHintObject.SetActive(pkt.suggest_fallback);
 
-        // 4. Umpan balik teks + audio lewat FeedbackController yang sudah ada
+        // 4. Trigger umpan balik teks + audio pseudo-haptic dari run_pipeline.py
         if (feedback != null)
             feedback.Apply(pkt.label, pkt.new_label, pkt.message);
 
         // 5. Susun kalimat terjemahan saat label baru terkunci
         if (pkt.new_label && !string.IsNullOrEmpty(pkt.label))
         {
+            Debug.Log($"[Trigger run_pipeline] Label terkunci: {pkt.label} (conf={pkt.confidence:F2})");
             _sentence += pkt.label;
             if (sentenceText != null)
                 sentenceText.text = _sentence;
