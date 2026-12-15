@@ -34,12 +34,10 @@ public class LetterSpawner : MonoBehaviour
     public bool allowKeyboardTest = true;
 
     readonly List<LetterBlock> _spawned = new List<LetterBlock>();
-    float _nextX;
     bool _hasSignAppController;
 
     void Awake()
     {
-        _nextX = -spawnHalfWidth;
         _hasSignAppController = FindObjectOfType<SignAppController>() != null;
     }
 
@@ -79,14 +77,14 @@ public class LetterSpawner : MonoBehaviour
     /// <summary>Panggil ini dari penerima UDP saat new_label == true.</summary>
     public void Spawn(string label)
     {
-        if (string.IsNullOrEmpty(label)) return;
-        char letter = char.ToUpperInvariant(label[0]);
+        if (string.IsNullOrWhiteSpace(label)) return;
+        string trimmed = label.Trim();
+        // Hanya gestur huruf tunggal (A-Z) yang memunculkan balok; label kata seperti MANTAP diabaikan
+        if (trimmed.Length != 1) return;
+        char letter = char.ToUpperInvariant(trimmed[0]);
         if (letter < 'A' || letter > 'Z') return;
 
-        var pos = spawnOrigin + new Vector3(_nextX, 0f, 0f);
-        _nextX += spawnSpacing;
-        // geser kembali ke kiri saat melewati batas kanan, supaya tetap di atas papan
-        if (_nextX > spawnHalfWidth) _nextX = -spawnHalfWidth;
+        var pos = new Vector3(GetNextSpawnX(), spawnOrigin.y, spawnOrigin.z);
 
         LetterBlock block;
         if (blockPrefab != null)
@@ -109,6 +107,21 @@ public class LetterSpawner : MonoBehaviour
         }
     }
 
+    /// <summary>Hitung posisi X jatuh berdasarkan balok terakhir yang masih ada; mulai dari awal jika kosong.</summary>
+    float GetNextSpawnX()
+    {
+        _spawned.RemoveAll(b => b == null);
+
+        float firstX = spawnOrigin.x - spawnHalfWidth;
+        float maxX = spawnOrigin.x + spawnHalfWidth;
+        if (_spawned.Count == 0) return firstX;
+
+        var lastBlock = _spawned[_spawned.Count - 1];
+        float nextX = lastBlock.transform.position.x + spawnSpacing;
+        if (nextX > maxX) return firstX;
+        return Mathf.Max(nextX, firstX);
+    }
+
     /// <summary>Hapus balok huruf yang paling akhir muncul.</summary>
     public void RemoveLast()
     {
@@ -125,7 +138,7 @@ public class LetterSpawner : MonoBehaviour
         }
     }
 
-    /// <summary>Bersihkan semua balok huruf dari papan dan reset posisi spawn.</summary>
+    /// <summary>Bersihkan semua balok huruf dari papan.</summary>
     public void ClearAll()
     {
         for (int i = 0; i < _spawned.Count; i++)
@@ -133,6 +146,5 @@ public class LetterSpawner : MonoBehaviour
             if (_spawned[i] != null) Destroy(_spawned[i].gameObject);
         }
         _spawned.Clear();
-        _nextX = -spawnHalfWidth;
     }
 }
