@@ -1,7 +1,7 @@
-"""Kamera -> MediaPipe (VIDEO mode + Adaptive Smoothing) -> klasifikasi -> GestureAgent -> UDP ke Unity.
+"""Kamera -> MediaPipe (VIDEO mode real-time) -> Statis & Gerakan (Smoothed Motion Gate) -> GestureAgent -> UDP ke Unity.
 Port 5052: JSON keputusan agen + hand_pos.
 Port 5053: terima perintah "CANCEL" dari Unity.
-Port 5054: stream video JPEG 16:9 (+ garis tracking tangan) ke WebcamBackground Unity tanpa OBS.
+Port 5054: stream video JPEG 16:9 (+ garis tracking tangan hijau) ke WebcamBackground Unity.
 Tombol (jika jendela OpenCV aktif): x = batalkan label, q = keluar."""
 import json
 import os
@@ -15,27 +15,30 @@ import numpy as np
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-from gesture_agent import GestureAgent
-from gesture_utils import N_FEATURES, build_features
+from gesture_detection import Detector
+from gesture_utils import MOTION_N_FEATURES, N_FEATURES, build_frame_state
 from hand_lightning import LightingAgent
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 MODEL = os.path.join(BASE, "model", "gesture_model.joblib")
+MOTION_MODEL = os.path.join(BASE, "model", "motion_model.joblib")
 LANDMARKER = os.path.join(BASE, "hand_landmarker.task")
 UNITY_ADDR = ("127.0.0.1", 5052)
 LISTEN_ADDR = ("127.0.0.1", 5053)
 VIDEO_ADDR = ("127.0.0.1", 5054)
 
-CAM_WIDTH = 1280                 # Target tangkapan 16:9 (otomatis crop 16:9 jika kamera hanya 4:3)
+CAM_WIDTH = 1280
 CAM_HEIGHT = 720
-PROC_WIDTH = 640                 # Resolusi pemrosesan MediaPipe (16:9, ringan agar FPS tetap tinggi)
+PROC_WIDTH = 640
 PROC_HEIGHT = 360
-STREAM_WIDTH = 960               # Resolusi stream 16:9 ke Unity (proporsional untuk Full HD)
+STREAM_WIDTH = 960
 STREAM_HEIGHT = 540
+# Data di gestures.csv direkam pada rasio 4:3; skalakan Y fitur dari 16:9 -> 4:3 agar tidak melar
+FEATURE_Y_SCALE = (4.0 * PROC_HEIGHT) / (3.0 * PROC_WIDTH)  # 0.75 pada 16:9
 
 STREAM_VIDEO_TO_UNITY = True
-DRAW_LANDMARKS_ON_STREAM = True  # Tampilkan garis tracking tangan pada kamera di Unity
-SHOW_PREVIEW = True              # Ubah ke False jika ingin lebih ringan saat jalan bersama Unity
+DRAW_LANDMARKS_ON_STREAM = True
+SHOW_PREVIEW = True
 
 HAND_CONNECTIONS = [
     (0, 1), (1, 2), (2, 3), (3, 4),
@@ -70,37 +73,6 @@ class _ClassificationItem:
 class _HandednessAdapter:
     def __init__(self, label, score):
         self.classification = [_ClassificationItem(label, float(score))]
-
-
-class LandmarkSmoother:
-    """Adaptive EMA per tangan: halus saat tangan diam, responsif saat tangan bergerak cepat."""
-
-    def __init__(self, min_alpha=0.30, max_alpha=0.85, reset_after_s=0.25, snap_dist=0.14):
-        self.min_alpha = min_alpha
-        self.max_alpha = max_alpha
-        self.reset_after_s = reset_after_s
-        self.snap_dist = snap_dist
-        self._prev = {}
-        self._last_t = {}
-
-    def smooth(self, label, raw_landmarks, now):
-        pts = np.array([[p.x, p.y, p.z] for p in raw_landmarks], dtype=np.float32)
-        prev = self._prev.get(label)
-        last_t = self._last_t.get(label, 0.0)
-
-        if prev is None or (now - last_t) > self.reset_after_s:
-            smoothed = pts
-        else:
-            move = float(np.mean(np.linalg.norm(pts[:, :2] - prev[:, :2], axis=1)))
-            if move >= self.snap_dist:
-                smoothed = pts
-            else:
-                alpha = min(self.max_alpha, max(self.min_alpha, move * 12.0))
-                smoothed = alpha * pts + (1.0 - alpha) * prev
-
-        self._prev[label] = smoothed
-        self._last_t[label] = now
-        return [_Point(p[0], p[1], p[2]) for p in smoothed]
 
 
 def open_camera(index=0):
@@ -151,31 +123,35 @@ def resolve_handedness(hand_landmarks, handedness_list):
     return resolved
 
 
-def draw_landmarks(frame, lm, label=""):
+def draw_landmarks(frame, lm):
+    """Gaya tracker klasik: kedua tangan hijau, titik merah, tanpa tulisan kiri/kanan."""
     h, w, _ = frame.shape
-    color_line = (0, 255, 0) if label == "Left" else (255, 200, 0)
     for a, b in HAND_CONNECTIONS:
         p1, p2 = lm[a], lm[b]
         cv2.line(
             frame,
             (int(p1.x * w), int(p1.y * h)),
             (int(p2.x * w), int(p2.y * h)),
-            color_line,
+            (0, 255, 0),
             2,
         )
     for p in lm:
         cv2.circle(frame, (int(p.x * w), int(p.y * h)), 4, (0, 0, 255), -1)
-    if label:
-        wx, wy = int(lm[0].x * w), int(lm[0].y * h)
-        cv2.putText(
-            frame,
-            label[0],
-            (wx - 10, wy + 20),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.7,
-            color_line,
-            2,
-        )
+
+
+def load_motion_bundle():
+    if not os.path.exists(MOTION_MODEL):
+        print("[Info] Model gerakan belum ditemukan, berjalan dengan mode statis saja.")
+        return None
+    bundle = joblib.load(MOTION_MODEL)
+    if bundle.get("n_features") != MOTION_N_FEATURES:
+        print("[PERINGATAN] Fitur motion_model.joblib tidak cocok, jalankan train_gestures.py ulang.")
+        return None
+    print(
+        f"[Model Gerakan] Aktif untuk kelas: {bundle['classes']} "
+        f"(seq={bundle['seq_len']}, min_energi={bundle['min_energy']})"
+    )
+    return bundle
 
 
 def main():
@@ -190,6 +166,9 @@ def main():
             f"Model dilatih dengan {model.n_features_in_} fitur, kode sekarang {N_FEATURES}. "
             "Rekam ulang data dan jalankan train_gestures.py."
         )
+
+    motion_bundle = load_motion_bundle()
+    detector = Detector(model, motion_bundle)
 
     cap = open_camera(0)
 
@@ -207,8 +186,7 @@ def main():
         rx.close()
         rx = None
 
-    agent, light_agent = GestureAgent(), LightingAgent()
-    smoother = LandmarkSmoother()
+    light_agent = LightingAgent()
 
     options = vision.HandLandmarkerOptions(
         base_options=python.BaseOptions(model_asset_path=LANDMARKER),
@@ -220,7 +198,6 @@ def main():
     )
 
     last_ts_ms = 0
-    last_two_hands = None
 
     print(
         "Pipeline aktif. Kirim data ke Unity port 5052 & video 16:9 ke port 5054. "
@@ -235,7 +212,6 @@ def main():
                     continue
                 frame = ensure_16_9(cv2.flip(frame, 1))
 
-                # Pakai salinan kecil (640x360) untuk deteksi cahaya & MediaPipe agar FPS tinggi
                 proc = cv2.resize(frame, (PROC_WIDTH, PROC_HEIGHT))
                 light = light_agent.update(proc)
 
@@ -247,38 +223,27 @@ def main():
                 last_ts_ms = ts_ms
                 res = hands.detect_for_video(mp_img, ts_ms)
 
-                # Siapkan frame stream 16:9 (960x540) untuk Unity & preview
                 display = cv2.resize(frame, (STREAM_WIDTH, STREAM_HEIGHT))
 
                 compat_landmarks = None
                 compat_handedness = None
                 hand_pos = None
+
                 if res.hand_landmarks and res.handedness:
                     resolved = resolve_handedness(res.hand_landmarks, res.handedness)
                     compat_landmarks = []
                     compat_handedness = []
-                    for raw_lm, (lbl, sc) in zip(res.hand_landmarks, resolved):
-                        smooth_lm = smoother.smooth(lbl, raw_lm, now)
-                        compat_landmarks.append(_LandmarkListAdapter(smooth_lm))
-                        compat_handedness.append(_HandednessAdapter(lbl, sc))
-                        if SHOW_PREVIEW or DRAW_LANDMARKS_ON_STREAM:
-                            draw_landmarks(display, smooth_lm, lbl)
 
-                    if len(compat_landmarks) == 2:
-                        last_two_hands = (compat_landmarks, compat_handedness, now)
-                    elif len(compat_landmarks) == 1 and last_two_hands is not None:
-                        if now - last_two_hands[2] <= 0.18:
-                            compat_landmarks, compat_handedness = (
-                                last_two_hands[0],
-                                last_two_hands[1],
-                            )
-
-                    anchor = compat_landmarks[0].landmark[9]
+                    anchor = res.hand_landmarks[0][9]
                     hand_pos = [round(float(anchor.x), 4), round(float(anchor.y), 4)]
-                else:
-                    last_two_hands = None
 
-                # Kirim frame kamera 16:9 (kualitas adaptif agar selalu masuk batas 60 KB UDP)
+                    for raw_lm, (lbl, sc) in zip(res.hand_landmarks, resolved):
+                        if SHOW_PREVIEW or DRAW_LANDMARKS_ON_STREAM:
+                            draw_landmarks(display, raw_lm)
+                        scaled_lm = [_Point(p.x, p.y * FEATURE_Y_SCALE, p.z) for p in raw_lm]
+                        compat_landmarks.append(_LandmarkListAdapter(scaled_lm))
+                        compat_handedness.append(_HandednessAdapter(lbl, sc))
+
                 if STREAM_VIDEO_TO_UNITY:
                     for q in (70, 55, 40):
                         ok_jpg, buf = cv2.imencode(
@@ -288,24 +253,20 @@ def main():
                             tx.sendto(buf.tobytes(), VIDEO_ADDR)
                             break
 
-                vec, hand_score = build_features(compat_landmarks, compat_handedness)
-                scores = None
-                raw_top = "-"
-                if vec is not None:
-                    proba = model.predict_proba([vec])[0]
-                    scores = {c: float(p) for c, p in zip(model.classes_, proba)}
-                    best_c = max(scores, key=scores.get)
-                    raw_top = f"{best_c} ({scores[best_c]:.2f})"
-
+                vec, hand_score, frame_state = build_frame_state(
+                    compat_landmarks, compat_handedness
+                )
                 if rx is not None:
                     try:
                         data, _ = rx.recvfrom(1024)
                         if data.decode().strip().upper() == "CANCEL":
-                            agent.cancel()
+                            detector.cancel()
                     except (BlockingIOError, ConnectionResetError):
                         pass
 
-                out = agent.step(scores, hand_score, light["state"])
+                out = detector.step(frame_state, hand_score, light["state"], now)
+                active_mode, static_raw, motion_raw = detector.mode, detector.static_raw, detector.motion_raw
+                disp, span, m_energy = detector.disp, detector.span, detector.energy
                 out["lighting"] = light
                 out["hand_pos"] = hand_pos
                 tx.sendto(json.dumps(out).encode("utf-8"), UNITY_ADDR)
@@ -313,9 +274,9 @@ def main():
                 if SHOW_PREVIEW:
                     n_hands = len(res.hand_landmarks) if res.hand_landmarks else 0
                     lines = [
-                        f"Status: {out['status']}  Label: {out['label']}  |  Tangan: {n_hands} (hScore: {hand_score:.2f})",
-                        f"Raw: {raw_top}  |  Conf: {out['confidence']}  Margin: {out['margin']}",
-                        out["message"] or " ",
+                        f"[{active_mode}] Status: {out['status']}  Label: {out['label']}  |  Tangan: {n_hands}  Cahaya: {light['state']}",
+                        f"Statis: {static_raw}  |  Gerak: {motion_raw} (Disp:{disp:.2f} Span:{span:.2f} E:{m_energy:.2f})",
+                        f"Conf: {out['confidence']}  Margin: {out['margin']}  |  {out['message']}",
                         "Saran: pakai input manual" if out.get("suggest_fallback") else " ",
                     ]
                     for i, t in enumerate(lines):
@@ -324,7 +285,7 @@ def main():
                             t,
                             (10, 30 + 28 * i),
                             cv2.FONT_HERSHEY_SIMPLEX,
-                            0.6,
+                            0.54,
                             (0, 255, 0),
                             2,
                         )
@@ -334,7 +295,7 @@ def main():
                     if key == ord("q"):
                         break
                     if key == ord("x"):
-                        agent.cancel()
+                        detector.cancel()
     except KeyboardInterrupt:
         pass
     finally:
