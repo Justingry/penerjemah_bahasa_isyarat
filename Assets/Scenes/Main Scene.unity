@@ -1644,6 +1644,10 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: a3ae9f5b672a9e34fa358181e3d9c1ce, type: 3}
   - label: SAYA
     clip: {fileID: 8300000, guid: 2ab12522bd78e9941bcebf8ca01c554c, type: 3}
+  - label: NAMA
+    clip: {fileID: 8300000, guid: 9eae19db81e04bae98a0ed13fc390097, type: 3}
+  - label: PERKENALKAN
+    clip: {fileID: 8300000, guid: fecac6cb9cf04038a277b32938dc1da0, type: 3}
   source: {fileID: 1031002184}
   enableHapticClick: 1
   hapticClickVolume: 0.45
