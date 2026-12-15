@@ -1,341 +1,1253 @@
-"""Kamera -> MediaPipe (VIDEO mode real-time) -> Statis & Gerakan (Smoothed Motion Gate) -> GestureAgent -> UDP ke Unity.
-Port 5052: JSON keputusan agen + hand_pos.
-Port 5053: terima perintah "CANCEL" dari Unity.
-Port 5054: stream video JPEG 16:9 (+ garis tracking tangan hijau) ke WebcamBackground Unity.
-Tombol (jika jendela OpenCV aktif): x = batalkan label, q = keluar."""
-import json
+"""
+=========================================================
+BISINDO - INTELLIGENT SIGN LANGUAGE TRANSLATOR
+=========================================================
+
+Architecture:
+- Camera Manager
+- MediaPipe Hand Tracking
+- Static Gesture Recognition
+- Dynamic Gesture Recognition
+- Intelligent Gesture Agent
+- Lighting Analysis
+- UDP Communication
+- AR Hand Registration
+
+Communication:
+5052 : JSON hasil interpretasi
+5053 : Perintah pembatalan
+5054 : Video JPEG lokal
+
+Controls:
+Q : Keluar
+X : Batalkan gestur
+
+=========================================================
+"""
+
 import os
-import socket
 import time
 
 import cv2
 import joblib
 import mediapipe as mp
 import numpy as np
+
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
+# =========================================================
+# CAMERA AND COMMUNICATION MODULES
+# =========================================================
+
+from camera_manager import CameraManager
+from video_sender import VideoSender
+from data_sender import DataSender
+
+# =========================================================
+# INTELLIGENCE MODULES
+# =========================================================
+
 from gesture_detection import Detector
-from gesture_utils import MOTION_N_FEATURES, N_FEATURES, build_frame_state
+
+from gesture_utils import (
+    MOTION_N_FEATURES,
+    N_FEATURES,
+    build_frame_state
+)
+
 from hand_lightning import LightingAgent
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-MODEL = os.path.join(BASE, "model", "gesture_model.joblib")
-MOTION_MODEL = os.path.join(BASE, "model", "motion_model.joblib")
-LANDMARKER = os.path.join(BASE, "hand_landmarker.task")
-UNITY_ADDR = ("127.0.0.1", 5052)
-LISTEN_ADDR = ("127.0.0.1", 5053)
-VIDEO_ADDR = ("127.0.0.1", 5054)
+
+# =========================================================
+# FILE CONFIGURATION
+# =========================================================
+
+BASE = os.path.dirname(
+    os.path.abspath(__file__)
+)
+
+MODEL = os.path.join(
+    BASE,
+    "model",
+    "gesture_model.joblib"
+)
+
+MOTION_MODEL = os.path.join(
+    BASE,
+    "model",
+    "motion_model.joblib"
+)
+
+LANDMARKER = os.path.join(
+    BASE,
+    "hand_landmarker.task"
+)
+
+
+# =========================================================
+# CAMERA CONFIGURATION
+# =========================================================
+
+CAMERA_INDEX = 0
 
 CAM_WIDTH = 1280
 CAM_HEIGHT = 720
+CAM_FPS = 30
+
 PROC_WIDTH = 640
 PROC_HEIGHT = 360
+
 STREAM_WIDTH = 960
 STREAM_HEIGHT = 540
-# Data di gestures.csv direkam pada rasio 4:3; skalakan Y fitur dari 16:9 -> 4:3 agar tidak melar
-FEATURE_Y_SCALE = (4.0 * PROC_HEIGHT) / (3.0 * PROC_WIDTH)  # 0.75 pada 16:9
+
+
+# =========================================================
+# COMMUNICATION CONFIGURATION
+# =========================================================
+
+UNITY_HOST = "127.0.0.1"
+
+DATA_PORT = 5052
+COMMAND_PORT = 5053
+VIDEO_PORT = 5054
+
+
+# =========================================================
+# DISPLAY CONFIGURATION
+# =========================================================
 
 STREAM_VIDEO_TO_UNITY = True
+
 DRAW_LANDMARKS_ON_STREAM = True
+
 SHOW_PREVIEW = True
 
+SHOW_DEBUG_INFORMATION = True
+
+
+# =========================================================
+# FEATURE CONFIGURATION
+# =========================================================
+
+# Dataset awal direkam menggunakan rasio 4:3.
+# Koreksi koordinat Y agar sesuai dengan input 16:9.
+
+FEATURE_Y_SCALE = (
+    4.0 * PROC_HEIGHT
+) / (
+    3.0 * PROC_WIDTH
+)
+
+
+# =========================================================
+# MEDIAPIPE CONFIGURATION
+# =========================================================
+
+MAX_HANDS = 2
+
+MIN_DETECTION_CONFIDENCE = 0.35
+
+MIN_PRESENCE_CONFIDENCE = 0.35
+
+MIN_TRACKING_CONFIDENCE = 0.35
+
+
+# =========================================================
+# HAND LANDMARK CONNECTIONS
+# =========================================================
+
 HAND_CONNECTIONS = [
-    (0, 1), (1, 2), (2, 3), (3, 4),
-    (0, 5), (5, 6), (6, 7), (7, 8),
-    (5, 9), (9, 10), (10, 11), (11, 12),
-    (9, 13), (13, 14), (14, 15), (15, 16),
-    (13, 17), (17, 18), (18, 19), (19, 20),
-    (0, 17),
+
+    # Thumb
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 4),
+
+    # Index finger
+    (0, 5),
+    (5, 6),
+    (6, 7),
+    (7, 8),
+
+    # Middle finger
+    (5, 9),
+    (9, 10),
+    (10, 11),
+    (11, 12),
+
+    # Ring finger
+    (9, 13),
+    (13, 14),
+    (14, 15),
+    (15, 16),
+
+    # Pinky finger
+    (13, 17),
+    (17, 18),
+    (18, 19),
+    (19, 20),
+
+    # Palm
+    (0, 17)
 ]
 
 
+# =========================================================
+# MEDIAPIPE ADAPTER
+# =========================================================
+
 class _Point:
+
     __slots__ = ("x", "y", "z")
 
     def __init__(self, x, y, z):
+
         self.x = float(x)
         self.y = float(y)
         self.z = float(z)
 
 
 class _LandmarkListAdapter:
+
     def __init__(self, landmarks):
+
         self.landmark = landmarks
 
 
 class _ClassificationItem:
+
     def __init__(self, label, score):
+
         self.label = label
-        self.score = score
+        self.score = float(score)
 
 
 class _HandednessAdapter:
+
     def __init__(self, label, score):
-        self.classification = [_ClassificationItem(label, float(score))]
+
+        self.classification = [
+
+            _ClassificationItem(
+                label,
+                score
+            )
+
+        ]
 
 
-def open_camera(index=0):
-    """Buka webcam dengan latensi rendah (DSHOW + MJPG di Windows untuk mendukung 16:9)."""
-    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        cap.release()
-        cap = cv2.VideoCapture(index)
-    if not cap.isOpened():
-        raise RuntimeError("Webcam tidak bisa dibuka.")
+# =========================================================
+# MODEL LOADING
+# =========================================================
 
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAM_WIDTH)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAM_HEIGHT)
-    cap.set(cv2.CAP_PROP_FPS, 30)
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+def load_static_model():
 
-    actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    print(f"[Kamera] Resolusi aktif: {actual_w}x{actual_h}")
-    return cap
+    if not os.path.exists(MODEL):
 
-
-def ensure_16_9(frame):
-    """Potong tengah ke 16:9 jika kamera mengembalikan rasio 4:3 agar tampilan Unity tidak melar."""
-    h, w = frame.shape[:2]
-    target_ratio = 16.0 / 9.0
-    cur_ratio = w / float(h)
-    if abs(cur_ratio - target_ratio) < 0.02:
-        return frame
-    if cur_ratio < target_ratio:
-        new_h = int(round(w / target_ratio))
-        y0 = (h - new_h) // 2
-        return frame[y0:y0 + new_h, :]
-    new_w = int(round(h * target_ratio))
-    x0 = (w - new_w) // 2
-    return frame[:, x0:x0 + new_w]
-
-
-def resolve_handedness(hand_landmarks, handedness_list):
-    """Perbaiki bentrok jika 2 tangan terdeteksi dengan label sama (keduanya Left / Right)."""
-    resolved = [(hd[0].category_name, float(hd[0].score)) for hd in handedness_list]
-    if len(resolved) == 2 and resolved[0][0] == resolved[1][0]:
-        if hand_landmarks[0][0].x < hand_landmarks[1][0].x:
-            resolved = [("Right", resolved[0][1]), ("Left", resolved[1][1])]
-        else:
-            resolved = [("Left", resolved[0][1]), ("Right", resolved[1][1])]
-    return resolved
-
-
-def draw_landmarks(frame, lm):
-    """Gaya tracker klasik: kedua tangan hijau, titik merah, tanpa tulisan kiri/kanan."""
-    h, w, _ = frame.shape
-    for a, b in HAND_CONNECTIONS:
-        p1, p2 = lm[a], lm[b]
-        cv2.line(
-            frame,
-            (int(p1.x * w), int(p1.y * h)),
-            (int(p2.x * w), int(p2.y * h)),
-            (0, 255, 0),
-            2,
+        raise FileNotFoundError(
+            f"Model statis tidak ditemukan: {MODEL}"
         )
-    for p in lm:
-        cv2.circle(frame, (int(p.x * w), int(p.y * h)), 4, (0, 0, 255), -1)
+
+    model = joblib.load(MODEL)
+
+    if model.n_features_in_ != N_FEATURES:
+
+        raise RuntimeError(
+            f"Jumlah fitur model tidak sesuai. "
+            f"Model: {model.n_features_in_}, "
+            f"Program: {N_FEATURES}."
+        )
+
+    print("[Static Model] Berhasil dimuat")
+
+    if hasattr(model, "classes_"):
+
+        print(
+            "[Static Model] Kelas:",
+            list(model.classes_)
+        )
+
+    return model
 
 
 def load_motion_bundle():
+
     if not os.path.exists(MOTION_MODEL):
-        print("[Info] Model gerakan belum ditemukan, berjalan dengan mode statis saja.")
+
+        print(
+            "[Motion Model] Model gerakan tidak ditemukan."
+        )
+
+        print(
+            "[Motion Model] Menggunakan mode statis."
+        )
+
         return None
+
     bundle = joblib.load(MOTION_MODEL)
+
     if bundle.get("n_features") != MOTION_N_FEATURES:
-        print("[PERINGATAN] Fitur motion_model.joblib tidak cocok, jalankan train_gestures.py ulang.")
+
+        print(
+            "[Motion Model] Jumlah fitur tidak sesuai."
+        )
+
+        print(
+            "[Motion Model] Mode gerakan dinonaktifkan."
+        )
+
         return None
+
+    print("[Motion Model] Berhasil dimuat")
+
     print(
-        f"[Model Gerakan] Aktif untuk kelas: {bundle['classes']} "
-        f"(seq={bundle['seq_len']}, min_energi={bundle['min_energy']})"
+        "[Motion Model] Kelas:",
+        bundle["classes"]
     )
+
+    print(
+        "[Motion Model] Sequence:",
+        bundle["seq_len"]
+    )
+
+    print(
+        "[Motion Model] Minimum Energy:",
+        bundle["min_energy"]
+    )
+
     return bundle
 
 
+# =========================================================
+# HANDEDNESS RESOLUTION
+# =========================================================
+
+def resolve_handedness(
+    hand_landmarks,
+    handedness_list
+):
+
+    """
+    Mengatasi kondisi ketika dua tangan
+    mendapatkan label handedness yang sama.
+    """
+
+    resolved = [
+
+        (
+            hd[0].category_name,
+            float(hd[0].score)
+        )
+
+        for hd in handedness_list
+
+    ]
+
+    if (
+        len(resolved) == 2
+        and len(hand_landmarks) >= 2
+        and resolved[0][0] == resolved[1][0]
+    ):
+
+        first_x = hand_landmarks[0][0].x
+        second_x = hand_landmarks[1][0].x
+
+        if first_x < second_x:
+
+            resolved = [
+
+                ("Right", resolved[0][1]),
+                ("Left", resolved[1][1])
+
+            ]
+
+        else:
+
+            resolved = [
+
+                ("Left", resolved[0][1]),
+                ("Right", resolved[1][1])
+
+            ]
+
+    return resolved
+
+
+# =========================================================
+# AR HAND REGISTRATION
+# =========================================================
+
 def ar_hand_geometry(hand_landmarks):
-    """Posisi telapak rata-rata dan batas seluruh tangan pada frame asli."""
-    centers, points = [], []
+
+    """
+    Menghitung titik tengah tangan untuk registrasi AR.
+
+    Satu tangan:
+    Menggunakan posisi telapak tangan.
+
+    Dua tangan:
+    Menggunakan rata-rata posisi kedua telapak.
+
+    Keluaran:
+    - hand_pos
+    - hand_bounds
+    - hand_count
+    """
+
+    centers = []
+
+    points = []
+
     for hand in hand_landmarks or []:
+
         if len(hand) <= 9:
             continue
-        palm = (float(hand[9].x), float(hand[9].y))
+
+        palm = (
+            float(hand[9].x),
+            float(hand[9].y)
+        )
+
         if not np.isfinite(palm).all():
             continue
-        centers.append(palm)
-        for point in hand:
-            xy = (float(point.x), float(point.y))
-            if np.isfinite(xy).all():
-                points.append(xy)
-    if not centers:
-        return None, None, 0
-    center = np.clip(np.mean(centers, axis=0), 0., 1.)
-    low = np.clip(np.min(points, axis=0), 0., 1.)
-    high = np.clip(np.max(points, axis=0), 0., 1.)
-    return (np.round(center, 4).tolist(),
-            np.round(np.concatenate((low, high)), 4).tolist(), len(centers))
 
+        centers.append(palm)
+
+        for point in hand:
+
+            xy = (
+                float(point.x),
+                float(point.y)
+            )
+
+            if np.isfinite(xy).all():
+
+                points.append(xy)
+
+    if not centers:
+
+        return None, None, 0
+
+    center = np.mean(
+        centers,
+        axis=0
+    )
+
+    center = np.clip(
+        center,
+        0.0,
+        1.0
+    )
+
+    low = np.min(
+        points,
+        axis=0
+    )
+
+    high = np.max(
+        points,
+        axis=0
+    )
+
+    low = np.clip(
+        low,
+        0.0,
+        1.0
+    )
+
+    high = np.clip(
+        high,
+        0.0,
+        1.0
+    )
+
+    bounds = np.concatenate(
+        (low, high)
+    )
+
+    return (
+
+        np.round(center, 4).tolist(),
+
+        np.round(bounds, 4).tolist(),
+
+        len(centers)
+
+    )
+
+
+# =========================================================
+# LANDMARK VISUALIZATION
+# =========================================================
+
+def draw_landmarks(frame, landmarks):
+
+    """
+    Menampilkan garis hijau dan titik merah
+    pada tangan yang terdeteksi.
+    """
+
+    h, w = frame.shape[:2]
+
+    for a, b in HAND_CONNECTIONS:
+
+        p1 = landmarks[a]
+        p2 = landmarks[b]
+
+        x1 = int(p1.x * w)
+        y1 = int(p1.y * h)
+
+        x2 = int(p2.x * w)
+        y2 = int(p2.y * h)
+
+        cv2.line(
+            frame,
+            (x1, y1),
+            (x2, y2),
+            (0, 255, 0),
+            2
+        )
+
+    for point in landmarks:
+
+        x = int(point.x * w)
+        y = int(point.y * h)
+
+        cv2.circle(
+            frame,
+            (x, y),
+            4,
+            (0, 0, 255),
+            -1
+        )
+
+
+# =========================================================
+# LANDMARK PROCESSING
+# =========================================================
+
+def process_landmarks(result, display):
+
+    compat_landmarks = None
+
+    compat_handedness = None
+
+    hand_pos = None
+
+    hand_bounds = None
+
+    hand_count = 0
+
+    if (
+        result.hand_landmarks
+        and result.handedness
+    ):
+
+        resolved = resolve_handedness(
+
+            result.hand_landmarks,
+
+            result.handedness
+
+        )
+
+        compat_landmarks = []
+
+        compat_handedness = []
+
+        (
+            hand_pos,
+            hand_bounds,
+            hand_count
+        ) = ar_hand_geometry(
+            result.hand_landmarks
+        )
+
+        for raw_lm, (label, score) in zip(
+
+            result.hand_landmarks,
+
+            resolved
+
+        ):
+
+            if (
+                display is not None
+                and DRAW_LANDMARKS_ON_STREAM
+            ):
+
+                draw_landmarks(
+                    display,
+                    raw_lm
+                )
+
+            scaled_landmarks = [
+
+                _Point(
+
+                    point.x,
+
+                    point.y * FEATURE_Y_SCALE,
+
+                    point.z
+
+                )
+
+                for point in raw_lm
+
+            ]
+
+            compat_landmarks.append(
+
+                _LandmarkListAdapter(
+                    scaled_landmarks
+                )
+
+            )
+
+            compat_handedness.append(
+
+                _HandednessAdapter(
+                    label,
+                    score
+                )
+
+            )
+
+    return (
+
+        compat_landmarks,
+
+        compat_handedness,
+
+        hand_pos,
+
+        hand_bounds,
+
+        hand_count
+
+    )
+
+
+# =========================================================
+# MEDIAPIPE INITIALIZATION
+# =========================================================
+
+def create_hand_options():
+
+    if not os.path.exists(LANDMARKER):
+
+        raise FileNotFoundError(
+            f"File MediaPipe tidak ditemukan: "
+            f"{LANDMARKER}"
+        )
+
+    options = vision.HandLandmarkerOptions(
+
+        base_options=python.BaseOptions(
+
+            model_asset_path=LANDMARKER
+
+        ),
+
+        running_mode=vision.RunningMode.VIDEO,
+
+        num_hands=MAX_HANDS,
+
+        min_hand_detection_confidence=(
+            MIN_DETECTION_CONFIDENCE
+        ),
+
+        min_hand_presence_confidence=(
+            MIN_PRESENCE_CONFIDENCE
+        ),
+
+        min_tracking_confidence=(
+            MIN_TRACKING_CONFIDENCE
+        )
+
+    )
+
+    return options
+
+
+# =========================================================
+# DEBUG PREVIEW
+# =========================================================
+
+def draw_debug_information(
+    display,
+    detector,
+    output,
+    lighting,
+    hand_count
+):
+
+    active_mode = detector.mode
+
+    static_raw = detector.static_raw
+
+    motion_raw = detector.motion_raw
+
+    displacement = detector.disp
+
+    span = detector.span
+
+    energy = detector.energy
+
+    lines = [
+
+        (
+            f"Mode: {active_mode} | "
+            f"Status: {output.get('status', '-')} | "
+            f"Label: {output.get('label', '-')}"
+        ),
+
+        (
+            f"Tangan: {hand_count} | "
+            f"Cahaya: {lighting.get('state', '-')}"
+        ),
+
+        (
+            f"Statis: {static_raw} | "
+            f"Gerakan: {motion_raw}"
+        ),
+
+        (
+            f"Confidence: "
+            f"{output.get('confidence', 0.0):.3f} | "
+            f"Margin: "
+            f"{output.get('margin', 0.0):.3f}"
+        ),
+
+        (
+            f"Disp: {displacement:.2f} | "
+            f"Span: {span:.2f} | "
+            f"Energy: {energy:.2f}"
+        ),
+
+        str(output.get("message", "")),
+
+        (
+            "Saran: Gunakan input manual"
+            if output.get("suggest_fallback")
+            else ""
+        )
+
+    ]
+
+    for i, text in enumerate(lines):
+
+        if not text:
+            continue
+
+        cv2.putText(
+
+            display,
+
+            text,
+
+            (10, 28 + 25 * i),
+
+            cv2.FONT_HERSHEY_SIMPLEX,
+
+            0.52,
+
+            (0, 255, 0),
+
+            2
+
+        )
+
+
+# =========================================================
+# SYSTEM INFORMATION
+# =========================================================
+
+def print_system_information():
+
+    print()
+
+    print("=" * 60)
+
+    print("BISINDO - INTELLIGENT TRACKING SYSTEM")
+
+    print("=" * 60)
+
+    print("[SYSTEM] Camera Manager     : ACTIVE")
+
+    print("[SYSTEM] MediaPipe          : ACTIVE")
+
+    print("[SYSTEM] Gesture Agent      : ACTIVE")
+
+    print("[SYSTEM] Lighting Agent     : ACTIVE")
+
+    print("[SYSTEM] AR Center          : ACTIVE")
+
+    print("[SYSTEM] Maximum Hands      : 2")
+
+    print("-" * 60)
+
+    print(f"[UDP] Data Output           : {DATA_PORT}")
+
+    print(f"[UDP] Command Input         : {COMMAND_PORT}")
+
+    print(f"[UDP] Video Output          : {VIDEO_PORT}")
+
+    print("-" * 60)
+
+    print("[CONTROL] Q      : Keluar")
+
+    print("[CONTROL] X      : Batalkan gestur")
+
+    print("[CONTROL] Ctrl+C : Hentikan pipeline")
+
+    print("=" * 60)
+
+    print()
+
+
+# =========================================================
+# MAIN PIPELINE
+# =========================================================
 
 def main():
-    print(f"[AR_CENTER_V2] Pipeline midpoint aktif: {__file__}", flush=True)
-    last_ar_hand_count = -1
-    if not os.path.exists(MODEL):
-        raise FileNotFoundError(f"Model belum ada: {MODEL}. Jalankan train_gestures.py dulu.")
-    if not os.path.exists(LANDMARKER):
-        raise FileNotFoundError(f"File MediaPipe tidak ditemukan: {LANDMARKER}")
 
-    model = joblib.load(MODEL)
-    if model.n_features_in_ != N_FEATURES:
-        raise RuntimeError(
-            f"Model dilatih dengan {model.n_features_in_} fitur, kode sekarang {N_FEATURES}. "
-            "Rekam ulang data dan jalankan train_gestures.py."
-        )
+    print()
+
+    print("[SYSTEM] Initializing BISINDO...")
+
+    print(f"[SYSTEM] File: {__file__}")
+
+    # -----------------------------------------------------
+    # 1. LOAD AI MODELS
+    # -----------------------------------------------------
+
+    model = load_static_model()
 
     motion_bundle = load_motion_bundle()
-    detector = Detector(model, motion_bundle)
 
-    cap = open_camera(0)
+    detector = Detector(
+        model,
+        motion_bundle
+    )
 
-    tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    try:
-        rx.bind(LISTEN_ADDR)
-        rx.setblocking(False)
-    except OSError as e:
-        print(
-            f"[PERINGATAN] Port {LISTEN_ADDR[1]} sedang dipakai proses lain ({e}). "
-            "Penerimaan CANCEL dari Unity dinonaktifkan sementara; tombol 'x' tetap aktif."
-        )
-        rx.close()
-        rx = None
+    # -----------------------------------------------------
+    # 2. INITIALIZE LIGHTING AGENT
+    # -----------------------------------------------------
 
     light_agent = LightingAgent()
 
-    options = vision.HandLandmarkerOptions(
-        base_options=python.BaseOptions(model_asset_path=LANDMARKER),
-        running_mode=vision.RunningMode.VIDEO,
-        num_hands=2,
-        min_hand_detection_confidence=0.35,
-        min_hand_presence_confidence=0.35,
-        min_tracking_confidence=0.35,
-    )
+    # -----------------------------------------------------
+    # 3. INITIALIZE MEDIAPIPE OPTIONS
+    # -----------------------------------------------------
+
+    options = create_hand_options()
+
+    # -----------------------------------------------------
+    # 4. INITIALIZE RESOURCES
+    # -----------------------------------------------------
+
+    camera = None
+
+    video_sender = None
+
+    data_sender = None
 
     last_ts_ms = 0
 
-    print(
-        "Pipeline aktif. Kirim data ke Unity port 5052 & video 16:9 ke port 5054. "
-        "Tekan 'q' (atau Ctrl+C) untuk keluar."
-    )
+    last_ar_hand_count = -1
 
     try:
-        with vision.HandLandmarker.create_from_options(options) as hands:
+
+        # -------------------------------------------------
+        # CAMERA MANAGER
+        # -------------------------------------------------
+
+        camera = CameraManager(
+
+            index=CAMERA_INDEX,
+
+            width=CAM_WIDTH,
+
+            height=CAM_HEIGHT,
+
+            fps=CAM_FPS,
+
+            mirror=True
+
+        )
+
+        camera.open()
+
+        # -------------------------------------------------
+        # VIDEO COMMUNICATION
+        # -------------------------------------------------
+
+        video_sender = VideoSender(
+
+            host=UNITY_HOST,
+
+            port=VIDEO_PORT,
+
+            enabled=STREAM_VIDEO_TO_UNITY
+
+        )
+
+        # -------------------------------------------------
+        # DATA COMMUNICATION
+        # -------------------------------------------------
+
+        data_sender = DataSender(
+
+            host=UNITY_HOST,
+
+            output_port=DATA_PORT,
+
+            command_port=COMMAND_PORT
+
+        )
+
+        print_system_information()
+
+        # -------------------------------------------------
+        # MEDIAPIPE HAND LANDMARKER
+        # -------------------------------------------------
+
+        with vision.HandLandmarker.create_from_options(
+            options
+        ) as hands:
+
+            print("[SYSTEM] Pipeline berhasil dijalankan.")
+
             while True:
-                ok, frame = cap.read()
-                if not ok:
+
+                # =========================================
+                # A. READ CAMERA
+                # =========================================
+
+                success, frame = camera.read()
+
+                if not success:
                     continue
-                frame = ensure_16_9(cv2.flip(frame, 1))
 
-                proc = cv2.resize(frame, (PROC_WIDTH, PROC_HEIGHT))
-                light = light_agent.update(proc)
+                # CameraManager sudah melakukan
+                # mirror dan koreksi rasio 16:9.
 
-                rgb = np.ascontiguousarray(cv2.cvtColor(proc, cv2.COLOR_BGR2RGB))
-                mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                # =========================================
+                # B. PREPROCESSING
+                # =========================================
+
+                proc = cv2.resize(
+
+                    frame,
+
+                    (PROC_WIDTH, PROC_HEIGHT)
+
+                )
+
+                # =========================================
+                # C. LIGHTING ANALYSIS
+                # =========================================
+
+                lighting = light_agent.update(proc)
+
+                # =========================================
+                # D. BGR TO RGB
+                # =========================================
+
+                rgb = cv2.cvtColor(
+
+                    proc,
+
+                    cv2.COLOR_BGR2RGB
+
+                )
+
+                rgb = np.ascontiguousarray(rgb)
+
+                mp_image = mp.Image(
+
+                    image_format=mp.ImageFormat.SRGB,
+
+                    data=rgb
+
+                )
+
+                # =========================================
+                # E. TIMESTAMP
+                # =========================================
 
                 now = time.monotonic()
-                ts_ms = max(last_ts_ms + 1, int(now * 1000))
-                last_ts_ms = ts_ms
-                res = hands.detect_for_video(mp_img, ts_ms)
 
-                display = cv2.resize(frame, (STREAM_WIDTH, STREAM_HEIGHT))
+                timestamp_ms = max(
 
-                compat_landmarks = None
-                compat_handedness = None
-                hand_pos = None
-                hand_bounds = None
-                hand_count = 0
+                    last_ts_ms + 1,
 
-                if res.hand_landmarks and res.handedness:
-                    resolved = resolve_handedness(res.hand_landmarks, res.handedness)
-                    compat_landmarks = []
-                    compat_handedness = []
+                    int(now * 1000)
 
-                    hand_pos, hand_bounds, hand_count = ar_hand_geometry(res.hand_landmarks)
+                )
 
-                    for raw_lm, (lbl, sc) in zip(res.hand_landmarks, resolved):
-                        if SHOW_PREVIEW or DRAW_LANDMARKS_ON_STREAM:
-                            draw_landmarks(display, raw_lm)
-                        scaled_lm = [_Point(p.x, p.y * FEATURE_Y_SCALE, p.z) for p in raw_lm]
-                        compat_landmarks.append(_LandmarkListAdapter(scaled_lm))
-                        compat_handedness.append(_HandednessAdapter(lbl, sc))
+                last_ts_ms = timestamp_ms
+
+                # =========================================
+                # F. HAND TRACKING
+                # =========================================
+
+                result = hands.detect_for_video(
+
+                    mp_image,
+
+                    timestamp_ms
+
+                )
+
+                # =========================================
+                # G. PREPARE VIDEO DISPLAY
+                # =========================================
+
+                display = None
+
+                if STREAM_VIDEO_TO_UNITY or SHOW_PREVIEW:
+
+                    display = cv2.resize(
+
+                        frame,
+
+                        (STREAM_WIDTH, STREAM_HEIGHT)
+
+                    )
+
+                # =========================================
+                # H. LANDMARK PROCESSING
+                # =========================================
+
+                (
+
+                    compat_landmarks,
+
+                    compat_handedness,
+
+                    hand_pos,
+
+                    hand_bounds,
+
+                    hand_count
+
+                ) = process_landmarks(
+
+                    result,
+
+                    display
+
+                )
+
+                # =========================================
+                # I. VIDEO OUTPUT
+                # =========================================
 
                 if STREAM_VIDEO_TO_UNITY:
-                    for q in (70, 55, 40):
-                        ok_jpg, buf = cv2.imencode(
-                            ".jpg", display, [int(cv2.IMWRITE_JPEG_QUALITY), q]
-                        )
-                        if ok_jpg and len(buf) < 60000:
-                            tx.sendto(buf.tobytes(), VIDEO_ADDR)
-                            break
 
-                vec, hand_score, frame_state = build_frame_state(
-                    compat_landmarks, compat_handedness
+                    video_sender.send(display)
+
+                # =========================================
+                # J. FEATURE EXTRACTION
+                # =========================================
+
+                (
+
+                    vec,
+
+                    hand_score,
+
+                    frame_state
+
+                ) = build_frame_state(
+
+                    compat_landmarks,
+
+                    compat_handedness
+
                 )
-                if rx is not None:
-                    try:
-                        data, _ = rx.recvfrom(1024)
-                        if data.decode().strip().upper() == "CANCEL":
-                            detector.cancel()
-                    except (BlockingIOError, ConnectionResetError):
-                        pass
 
-                out = detector.step(frame_state, hand_score, light["state"], now)
-                active_mode, static_raw, motion_raw = detector.mode, detector.static_raw, detector.motion_raw
-                disp, span, m_energy = detector.disp, detector.span, detector.energy
-                out["lighting"] = light
-                out["hand_pos"] = hand_pos
-                out["hand_bounds"] = hand_bounds
-                out["hand_count"] = hand_count
+                # =========================================
+                # K. RECEIVE COMMAND
+                # =========================================
+
+                command = data_sender.receive_command()
+
+                if command == "CANCEL":
+
+                    detector.cancel()
+
+                    print(
+                        "[COMMAND] Gestur dibatalkan."
+                    )
+
+                # =========================================
+                # L. INTELLIGENT DECISION
+                # =========================================
+
+                output = detector.step(
+
+                    frame_state,
+
+                    hand_score,
+
+                    lighting["state"],
+
+                    now
+
+                )
+
+                # =========================================
+                # M. BUILD INTERPRETATION PACKET
+                # =========================================
+
+                output["lighting"] = lighting
+
+                output["hand_pos"] = hand_pos
+
+                output["hand_bounds"] = hand_bounds
+
+                output["hand_count"] = hand_count
+
+                # =========================================
+                # N. AR DEBUG INFORMATION
+                # =========================================
+
                 if hand_count != last_ar_hand_count:
-                    print(f"[AR_CENTER] Tangan={hand_count} Center={hand_pos}", flush=True)
-                    last_ar_hand_count = hand_count
-                tx.sendto(json.dumps(out).encode("utf-8"), UNITY_ADDR)
 
-                if SHOW_PREVIEW:
-                    n_hands = len(res.hand_landmarks) if res.hand_landmarks else 0
-                    lines = [
-                        f"[{active_mode}] Status: {out['status']}  Label: {out['label']}  |  Tangan: {n_hands}  Cahaya: {light['state']}",
-                        f"Statis: {static_raw}  |  Gerak: {motion_raw} (Disp:{disp:.2f} Span:{span:.2f} E:{m_energy:.2f})",
-                        f"Conf: {out['confidence']}  Margin: {out['margin']}  |  {out['message']}",
-                        "Saran: pakai input manual" if out.get("suggest_fallback") else " ",
-                    ]
-                    for i, t in enumerate(lines):
-                        cv2.putText(
+                    print(
+
+                        f"[AR_CENTER] "
+
+                        f"Tangan={hand_count} "
+
+                        f"Center={hand_pos}",
+
+                        flush=True
+
+                    )
+
+                    last_ar_hand_count = hand_count
+
+                # =========================================
+                # O. CONFIRMED GESTURE INFORMATION
+                # =========================================
+
+                if output.get("new_label", False):
+
+                    label = output.get("label", "")
+
+                    confidence = float(
+
+                        output.get("confidence", 0.0)
+
+                    )
+
+                    print(
+
+                        f"[CONFIRMED] {label} "
+
+                        f"| Confidence: "
+
+                        f"{confidence * 100:.1f}%"
+
+                    )
+
+                # =========================================
+                # P. SEND JSON DATA
+                # =========================================
+
+                data_sender.send(output)
+
+                # =========================================
+                # Q. LOCAL CAMERA PREVIEW
+                # =========================================
+
+                if SHOW_PREVIEW and display is not None:
+
+                    if SHOW_DEBUG_INFORMATION:
+
+                        draw_debug_information(
+
                             display,
-                            t,
-                            (10, 30 + 28 * i),
-                            cv2.FONT_HERSHEY_SIMPLEX,
-                            0.54,
-                            (0, 255, 0),
-                            2,
+
+                            detector,
+
+                            output,
+
+                            lighting,
+
+                            hand_count
+
                         )
-                    cv2.imshow("Penerjemah Bahasa Isyarat", display)
+
+                    cv2.imshow(
+
+                        "BISINDO - Intelligent Tracking",
+
+                        display
+
+                    )
 
                     key = cv2.waitKey(1) & 0xFF
+
+                    # Keluar
                     if key == ord("q"):
                         break
+
+                    # Batalkan gestur
                     if key == ord("x"):
+
                         detector.cancel()
+
+                        print(
+                            "[COMMAND] Gestur dibatalkan."
+                        )
+
+    # =====================================================
+    # PROGRAM TERMINATION
+    # =====================================================
+
     except KeyboardInterrupt:
-        pass
+
+        print()
+
+        print("[SYSTEM] Pipeline dihentikan pengguna.")
+
     finally:
-        cap.release()
-        tx.close()
-        if rx is not None:
-            rx.close()
+
+        print()
+
+        print("[SYSTEM] Menutup seluruh modul...")
+
+        if camera is not None:
+
+            camera.release()
+
+        if video_sender is not None:
+
+            video_sender.close()
+
+        if data_sender is not None:
+
+            data_sender.close()
+
         cv2.destroyAllWindows()
 
+        print("[SYSTEM] Seluruh modul ditutup.")
+
+        print("[SYSTEM] BISINDO selesai.")
+
+
+# =========================================================
+# PROGRAM ENTRY POINT
+# =========================================================
 
 if __name__ == "__main__":
+
     main()
