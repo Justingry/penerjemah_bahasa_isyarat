@@ -154,7 +154,32 @@ def load_motion_bundle():
     return bundle
 
 
+def ar_hand_geometry(hand_landmarks):
+    """Posisi telapak rata-rata dan batas seluruh tangan pada frame asli."""
+    centers, points = [], []
+    for hand in hand_landmarks or []:
+        if len(hand) <= 9:
+            continue
+        palm = (float(hand[9].x), float(hand[9].y))
+        if not np.isfinite(palm).all():
+            continue
+        centers.append(palm)
+        for point in hand:
+            xy = (float(point.x), float(point.y))
+            if np.isfinite(xy).all():
+                points.append(xy)
+    if not centers:
+        return None, None, 0
+    center = np.clip(np.mean(centers, axis=0), 0., 1.)
+    low = np.clip(np.min(points, axis=0), 0., 1.)
+    high = np.clip(np.max(points, axis=0), 0., 1.)
+    return (np.round(center, 4).tolist(),
+            np.round(np.concatenate((low, high)), 4).tolist(), len(centers))
+
+
 def main():
+    print(f"[AR_CENTER_V2] Pipeline midpoint aktif: {__file__}", flush=True)
+    last_ar_hand_count = -1
     if not os.path.exists(MODEL):
         raise FileNotFoundError(f"Model belum ada: {MODEL}. Jalankan train_gestures.py dulu.")
     if not os.path.exists(LANDMARKER):
@@ -228,14 +253,15 @@ def main():
                 compat_landmarks = None
                 compat_handedness = None
                 hand_pos = None
+                hand_bounds = None
+                hand_count = 0
 
                 if res.hand_landmarks and res.handedness:
                     resolved = resolve_handedness(res.hand_landmarks, res.handedness)
                     compat_landmarks = []
                     compat_handedness = []
 
-                    anchor = res.hand_landmarks[0][9]
-                    hand_pos = [round(float(anchor.x), 4), round(float(anchor.y), 4)]
+                    hand_pos, hand_bounds, hand_count = ar_hand_geometry(res.hand_landmarks)
 
                     for raw_lm, (lbl, sc) in zip(res.hand_landmarks, resolved):
                         if SHOW_PREVIEW or DRAW_LANDMARKS_ON_STREAM:
@@ -269,6 +295,11 @@ def main():
                 disp, span, m_energy = detector.disp, detector.span, detector.energy
                 out["lighting"] = light
                 out["hand_pos"] = hand_pos
+                out["hand_bounds"] = hand_bounds
+                out["hand_count"] = hand_count
+                if hand_count != last_ar_hand_count:
+                    print(f"[AR_CENTER] Tangan={hand_count} Center={hand_pos}", flush=True)
+                    last_ar_hand_count = hand_count
                 tx.sendto(json.dumps(out).encode("utf-8"), UNITY_ADDR)
 
                 if SHOW_PREVIEW:

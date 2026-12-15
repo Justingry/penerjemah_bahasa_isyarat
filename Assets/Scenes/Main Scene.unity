@@ -184,7 +184,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 85499247}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -423,7 +423,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 433080119}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -528,7 +528,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 518686842}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -1469,6 +1469,7 @@ GameObject:
   - component: {fileID: 1031002183}
   - component: {fileID: 1031002190}
   - component: {fileID: 1031002189}
+  - component: {fileID: 1031002191}
   m_Layer: 0
   m_Name: _Managers
   m_TagString: Untagged
@@ -1748,6 +1749,38 @@ MonoBehaviour:
   spawnHalfWidth: 3.6
   maxBlocks: 20
   allowKeyboardTest: 1
+--- !u!114 &1031002191
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031002182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc559874978095147a83006377069702, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  controller: {fileID: 1031002186}
+  receiver: {fileID: 1031002187}
+  handAnchor: {fileID: 954040897}
+  viewCamera: {fileID: 853922461}
+  font: {fileID: 0}
+  diameter: 0.13
+  handGap: 0.025
+  labelHeight: 0.075
+  bottomHudReserve: 0.18
+  hideOriginalHud: 1
+  trackingSpeed: 22
+  trackedHands: 0
+  geometryPacketReceived: 0
+  receivedCenter: {x: 0, y: 0}
+  packetTimeout: 0.6
+  fallbackDepth: 2.5
+  readingColor: {r: 0.18039216, g: 0.5254902, b: 0.75686276, a: 1}
+  confirmingColor: {r: 1, g: 0.75686276, b: 0.2784314, a: 1}
+  confirmedColor: {r: 0.2627451, g: 0.8784314, b: 0.58431375, a: 1}
+  uncertainColor: {r: 0.98039216, g: 0.41568628, b: 0.41568628, a: 1}
 --- !u!1 &1075255704
 GameObject:
   m_ObjectHideFlags: 0
@@ -1998,7 +2031,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1366746876}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -2103,7 +2136,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1757287858}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
