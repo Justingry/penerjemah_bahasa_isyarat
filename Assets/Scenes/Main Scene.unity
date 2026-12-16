@@ -2288,10 +2288,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   usePythonUdpStream: 1
   videoPort: 5054
-  preferredDeviceName: Main Camera
-  mirrorHorizontal: 0
-  requestedWidth: 640
-  requestedHeight: 480
+  preferredDeviceName: 
+  mirrorHorizontal: 1
+  requestedWidth: 1280
+  requestedHeight: 720
   requestedFps: 30
   targetRawImage: {fileID: 2118401357}
 --- !u!114 &1994432760
