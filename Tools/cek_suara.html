@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Cek Suara Huruf & Gestur BISINDO</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #1b1b1f; color: #e8e8ea; padding: 24px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 20px 0 10px; color: #b7b7c2; }
+  p { color: #9a9aa2; font-size: 13px; margin: 0 0 20px; line-height: 1.5; }
+  code { background: #2a2a31; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; max-width: 560px; }
+  .extras { display: flex; flex-wrap: wrap; gap: 8px; max-width: 560px; }
+  .extras button { padding: 12px 18px; font-size: 15px; }
+  button { background: #2a2a31; color: #e8e8ea; border: 1px solid #3a3a44; border-radius: 8px;
+           padding: 14px 0; font-size: 20px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #34343e; }
+  button.on { background: #2e86c1; border-color: #2e86c1; }
+  audio { display: block; margin-top: 20px; width: 420px; }
+</style>
+<h1>Cek Suara Huruf &amp; Gestur BISINDO</h1>
+<p>
+  Klik tiap huruf atau gestur, pastikan yang terdengar sesuai (26 huruf A-Z + gestur tambahan).<br>
+  Jalankan dari root repo: <code>python -m http.server 8765</code> lalu buka
+  <code>http://127.0.0.1:8765/Tools/cek_suara.html</code><br>
+  Membuka file ini lewat <code>file://</code> tidak akan berbunyi karena browser memblokir audio lintas folder.
+</p>
+<h2>Huruf (A–Z)</h2>
+<div class="grid" id="g"></div>
+<h2>Gestur Tambahan</h2>
+<div class="extras" id="ex"></div>
+<audio id="p" controls></audio>
+<script>
+const HURUF = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const DIR_HURUF = "../Assets/Audio/Huruf/";
+const EXTRAS = [
+  { label: "OK", path: "../Assets/Audio/Gestur/OK.wav" },
+  { label: "MANTAP", path: "../Assets/Audio/Gestur/MANTAP.wav" },
+  { label: "KURANG MANTAP", path: "../Assets/Audio/Gestur/KURANG_MANTAP.wav" },
+  { label: "HALO", path: "../Assets/Audio/Gestur/HALO.wav" },
+  { label: "SELAMAT PAGI", path: "../Assets/Audio/Gestur/SELAMAT_PAGI.wav" },
+  { label: "AKU", path: "../Assets/Audio/Gestur/AKU.wav" },
+  { label: "KAMU", path: "../Assets/Audio/Gestur/KAMU.wav" },
+  { label: "SAYA", path: "../Assets/Audio/Gestur/SAYA.wav" },
+  { label: "NAMA", path: "../Assets/Audio/Gestur/NAMA.wav" },
+  { label: "PERKENALKAN", path: "../Assets/Audio/Gestur/PERKENALKAN.wav" }
+];
+const player = document.getElementById("p");
+const g = document.getElementById("g");
+const ex = document.getElementById("ex");
+let cur = null;
+
+function playAudio(btn, src) {
+  if (cur) cur.classList.remove("on");
+  cur = btn; btn.classList.add("on");
+  player.src = src;
+  player.play().catch(e => alert("Gagal putar " + src + ": " + e.message));
+}
+
+HURUF.split("").forEach(h => {
+  const b = document.createElement("button");
+  b.textContent = h;
+  b.onclick = () => playAudio(b, DIR_HURUF + h + ".wav");
+  g.appendChild(b);
+});
+
+EXTRAS.forEach(item => {
+  const b = document.createElement("button");
+  b.textContent = item.label;
+  b.onclick = () => playAudio(b, item.path);
+  ex.appendChild(b);
+});
+</script>
