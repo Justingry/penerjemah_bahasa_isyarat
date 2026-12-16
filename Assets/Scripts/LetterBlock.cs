@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// Balok huruf fisik (issue #21). Kubus dengan Rigidbody + BoxCollider
@@ -127,6 +128,10 @@ public class LetterBlock : MonoBehaviour
         }
         if (cubeTransform != null) cubeTransform.localScale = Vector3.one * size;
         if (cubeRenderer != null && mat != null) cubeRenderer.sharedMaterial = mat;
+        if (cubeRenderer != null) {
+            cubeRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            cubeRenderer.receiveShadows = false;
+        }
 
         // Atur teks huruf di sisi depan (-Z)
         if (labelText == null) labelText = GetComponentInChildren<TMP_Text>();

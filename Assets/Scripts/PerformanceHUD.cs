@@ -76,8 +76,8 @@ public class PerformanceHUD : MonoBehaviour
         // Jika HUD disembunyikan, tampilkan teks kecil di pojok
         if (!showHUD)
         {
-            var styleKecil = new GUIStyle(GUI.skin.label) { fontSize = 12, richText = true };
-            GUI.Label(new Rect(10, 10, 400, 20), 
+            var styleKecil = new GUIStyle(GUI.skin.label) { fontSize = 10, richText = true };
+            GUI.Label(new Rect(8, 8, 300, 18), 
                 $"<color=#aaaaaa>[{toggleKey}] Tampilkan Performance HUD</color>", styleKecil);
             return;
         }
@@ -88,46 +88,61 @@ public class PerformanceHUD : MonoBehaviour
         float fpsSetara = 1000f / Mathf.Max(_frameTimeHalus, 0.01f);
 
         string warna = lewat ? "#ff6b6b" : "#00d1b2";
-        string vonis = lewat ? "MELEWATI ANGGARAN" : "di dalam anggaran";
+        string vonis = lewat ? "LEWAT ANGGARAN" : "di dalam anggaran";
 
-        // --- Susun Teks Panel ---
-        // (Menggunakan gaya teks persis seperti void OnGUI yang Anda kirim)
+        // --- Susun Teks Panel (Dipadatkan) ---
         string teks =
             $"<b>PERFORMANCE HUD</b>\n" +
             $"Frame time : <color={warna}><b>{_frameTimeHalus:F2} ms</b></color>   " +
             $"(anggaran {anggaran:F2} ms pada {targetFps:F0} Hz)\n" +
-            $"Status     : <color={warna}>{vonis}</color>   ·   setara {fpsSetara:F0} fps\n" +
-            $"\n" +
-            $"Total Triangles   : <b>{_totalTriangles:N0}</b>\n" +
-            $"Status Toggle     : <color={(showHUD ? "#00d1b2>AKTIF" : "mati")}</color>   ({toggleKey})\n" +
-            $"\n" +
-            $"<color=#aaaaaa>Tekan <b>{toggleKey}</b> untuk menyembunyikan panel ini.</color>";
+            $"Status     : <color={warna}>{vonis}</color>   ·   {fpsSetara:F0} fps\n" +
+            $"Total Triangles : <b>{_totalTriangles:N0}</b>\n" +
+            $"Status Toggle     : <color={(showHUD ? "#00d1b2>AKTIF" : "mati")}</color>   ({toggleKey})\n";
 
-        // Box Utama (Sama persis ukurannya dengan void OnGUI)
+        float posX = 8f;           // Jarak dari kiri layar
+        float posY = 8f;           // Jarak dari atas layar
+        float lebarBox = 320f;     // Lebar Box (dikecilkan dari 600)
+        float tinggiBox = 86f;     // Tinggi Box (dikecilkan dari 170)
+        float tinggiBar = 10f;     // Ketebalan Bar (dikecilkan dari 20)
+
+        // Box Utama
         var st = new GUIStyle(GUI.skin.box)
         {
             alignment = TextAnchor.UpperLeft,
-            fontSize = 15,
-            richText = true
+            fontSize = 12,         // Ukuran font dikecilkan (dari 15)
+            richText = true,
+            padding = new RectOffset(6, 6, 4, 4)
         };
-        GUI.Box(new Rect(10, 10, 600, 170), teks, st);
+
+        // Warna latar abu-abu semi-transparan
+        GUI.backgroundColor = new Color(0.15f, 0.15f, 0.15f, 0.85f);
+        GUI.Box(new Rect(posX, posY, lebarBox, tinggiBox), teks, st);
+        GUI.backgroundColor = Color.white;
 
         // --- Bar Anggaran ---
-        float lebar = 580f;
+        float barX = posX + 6f;
+        float barY = posY + tinggiBox + 4f;
+        float lebar = lebarBox - 12f;
         float rasio = Mathf.Clamp01(_frameTimeHalus / (anggaran * 2f));
 
         // Background bar
-        GUI.Box(new Rect(20, 188, lebar, 20), "");
+        GUI.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.9f);
+        GUI.Box(new Rect(barX, barY, lebar, tinggiBar), "");
+        GUI.backgroundColor = Color.white;
+
         // Isi bar (Hijau/Merah)
         GUI.color = lewat ? new Color(1f, 0.42f, 0.42f) : new Color(0f, 0.82f, 0.70f);
-        GUI.Box(new Rect(20, 188, lebar * rasio, 20), "");
+        GUI.Box(new Rect(barX, barY, lebar * rasio, tinggiBar), "");
         GUI.color = Color.white;
-        // Penanda garis anggaran di tengah
-        GUI.Box(new Rect(20 + lebar * 0.5f - 1, 184, 2, 28), "");
 
-        // --- Label Keterangan Bawah ---
-        var kecil = new GUIStyle(GUI.skin.label) { fontSize = 12 };
-        GUI.Label(new Rect(20, 214, 760, 20),
-            $"<color=#aaaaaa>Garis tengah = batas anggaran   ·   Triangles diperbarui tiap {triangleUpdateInterval:F1} detik</color>", kecil);
+        // Garis penanda anggaran di tengah bar
+        GUI.backgroundColor = Color.black;
+        GUI.Box(new Rect(barX + lebar * 0.5f - 1f, barY - 2f, 2f, tinggiBar + 4f), "");
+        GUI.backgroundColor = Color.white;
+
+        // Label kecil di bawah bar
+        var kecil = new GUIStyle(GUI.skin.label) { fontSize = 9, richText = true };
+        GUI.Label(new Rect(barX, barY + tinggiBar + 2f, lebarBox, 15f),
+            $"<color=#cccccc>Garis tengah = batas anggaran · {toggleKey} toggle</color>", kecil);
     }
 }
