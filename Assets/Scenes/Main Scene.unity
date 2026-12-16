@@ -184,7 +184,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 85499247}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -423,7 +423,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 433080119}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -528,7 +528,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 518686842}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -915,6 +915,54 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 636929638}
   m_CullTransparentMesh: 1
+--- !u!1 &713838077
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 713838079}
+  - component: {fileID: 713838078}
+  m_Layer: 0
+  m_Name: PapanSusun
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &713838078
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 713838077}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bca09e0f7ca06b4448cf9e21ae5a3e18, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  boardSize: {x: 8.8, y: 2.4}
+  wallHeight: 10
+  wallThickness: 0.5
+  floorThickness: 0.5
+--- !u!4 &713838079
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 713838077}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -1.5, z: -2.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &769546148
 GameObject:
   m_ObjectHideFlags: 0
@@ -1419,6 +1467,9 @@ GameObject:
   - component: {fileID: 1031002185}
   - component: {fileID: 1031002184}
   - component: {fileID: 1031002183}
+  - component: {fileID: 1031002190}
+  - component: {fileID: 1031002189}
+  - component: {fileID: 1031002191}
   m_Layer: 0
   m_Name: _Managers
   m_TagString: Untagged
@@ -1453,7 +1504,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_PlayOnAwake: 1
+  m_PlayOnAwake: 0
   m_Volume: 1
   m_Pitch: 1
   Loop: 0
@@ -1576,10 +1627,36 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 281827175b5e19f489c8216e05fd1239, type: 3}
   - {fileID: 8300000, guid: b4819639a5256b941a42ee6d47868722, type: 3}
   - {fileID: 8300000, guid: 511bf13bf9f4e1d4db3280ca2beb36bf, type: 3}
+  jClip: {fileID: 8300000, guid: dac16bb68e0302848b8e440631f68226, type: 3}
+  extraClips:
+  - label: MANTAP
+    clip: {fileID: 8300000, guid: 8e46b584f69dca64b8c599c010bbee6a, type: 3}
+  - label: KURANG MANTAP
+    clip: {fileID: 8300000, guid: 184933041a24e2845a8975468cbcf380, type: 3}
+  - label: OK
+    clip: {fileID: 8300000, guid: 85498f0a6b26acd479bcd43ed5c3945b, type: 3}
+  - label: HALO
+    clip: {fileID: 8300000, guid: 5eea8bc6f9567f74fa92113b10ff5708, type: 3}
+  - label: SELAMAT PAGI
+    clip: {fileID: 8300000, guid: afaeb383a0ea69047b8b93faca809c58, type: 3}
+  - label: AKU
+    clip: {fileID: 8300000, guid: 8d21669e3c6df844084664096201e47c, type: 3}
+  - label: KAMU
+    clip: {fileID: 8300000, guid: a3ae9f5b672a9e34fa358181e3d9c1ce, type: 3}
+  - label: SAYA
+    clip: {fileID: 8300000, guid: 2ab12522bd78e9941bcebf8ca01c554c, type: 3}
+  - label: NAMA
+    clip: {fileID: 8300000, guid: 9eae19db81e04bae98a0ed13fc390097, type: 3}
+  - label: PERKENALKAN
+    clip: {fileID: 8300000, guid: fecac6cb9cf04038a277b32938dc1da0, type: 3}
   source: {fileID: 1031002184}
   enableHapticClick: 1
+  hapticClickVolume: 0.45
+  hapticGapSeconds: 0.06
+  voiceVolume: 1
   labelText: {fileID: 2118621693}
   messageText: {fileID: 570135266}
+  allowKeyboardTest: 1
 --- !u!114 &1031002186
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1593,8 +1670,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   receiver: {fileID: 0}
-  feedback: {fileID: 0}
+  feedback: {fileID: 1031002185}
   mainCamera: {fileID: 0}
+  letterSpawner: {fileID: 1031002190}
+  wordReader: {fileID: 1031002189}
   arAnchorObject: {fileID: 0}
   anchorDepth: 2.5
   anchorSmoothSpeed: 18
@@ -1637,6 +1716,75 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1031002189
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031002182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 668311293c5d46242a0b0ca3ce7e025b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  wordText: {fileID: 107256696}
+  mergeDistance: 0.5
+  spaceDistance: 1.6
+  rowHeight: 0.75
+  showFallbackOverlay: 1
+--- !u!114 &1031002190
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031002182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 12ce762d5321e87498948ec97a7a971a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  blockPrefab: {fileID: 4287523990256256863, guid: c6a48265de7bceb4e8452d0d1cd8a76c, type: 3}
+  blockMaterial: {fileID: 2100000, guid: 34decbf12ab291548b59f0b18b45d912, type: 2}
+  blockSize: 0.8
+  spawnOrigin: {x: 0, y: 3.2, z: -2.5}
+  spawnSpacing: 0.9
+  spawnHalfWidth: 3.6
+  maxBlocks: 20
+  allowKeyboardTest: 1
+--- !u!114 &1031002191
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031002182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc559874978095147a83006377069702, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  controller: {fileID: 1031002186}
+  receiver: {fileID: 1031002187}
+  handAnchor: {fileID: 954040897}
+  viewCamera: {fileID: 853922461}
+  font: {fileID: 0}
+  diameter: 0.13
+  handGap: 0.025
+  labelHeight: 0.075
+  bottomHudReserve: 0.18
+  hideOriginalHud: 1
+  trackingSpeed: 22
+  trackedHands: 0
+  geometryPacketReceived: 0
+  receivedCenter: {x: 0, y: 0}
+  packetTimeout: 0.6
+  fallbackDepth: 2.5
+  readingColor: {r: 0.18039216, g: 0.5254902, b: 0.75686276, a: 1}
+  confirmingColor: {r: 1, g: 0.75686276, b: 0.2784314, a: 1}
+  confirmedColor: {r: 0.2627451, g: 0.8784314, b: 0.58431375, a: 1}
+  uncertainColor: {r: 0.98039216, g: 0.41568628, b: 0.41568628, a: 1}
 --- !u!1 &1075255704
 GameObject:
   m_ObjectHideFlags: 0
@@ -1887,7 +2035,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1366746876}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -1992,7 +2140,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1757287858}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -2144,10 +2292,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   usePythonUdpStream: 1
   videoPort: 5054
-  preferredDeviceName: Main Camera
-  mirrorHorizontal: 0
-  requestedWidth: 640
-  requestedHeight: 480
+  preferredDeviceName: 
+  mirrorHorizontal: 1
+  requestedWidth: 1280
+  requestedHeight: 720
   requestedFps: 30
   targetRawImage: {fileID: 2118401357}
 --- !u!114 &1994432760
@@ -2525,3 +2673,4 @@ SceneRoots:
   - {fileID: 954040897}
   - {fileID: 1075255708}
   - {fileID: 1031002188}
+  - {fileID: 713838079}
