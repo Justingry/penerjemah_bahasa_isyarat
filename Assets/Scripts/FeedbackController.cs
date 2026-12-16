@@ -25,7 +25,7 @@ public class FeedbackController : MonoBehaviour
     public AudioClip jClip;
 
     [Header("Suara Kelas Gestur & Kata Demo")]
-    [Tooltip("Klip suara untuk gestur/kata/kalimat tambahan (MANTAP, KURANG MANTAP, OK, HALO, SELAMAT PAGI, AKU, KAMU, SAYA).")]
+    [Tooltip("Klip suara untuk gestur/kata/kalimat tambahan (MANTAP, KURANG MANTAP, OK, HALO, SELAMAT PAGI, AKU, KAMU, SAYA, NAMA, PERKENALKAN).")]
     public ExtraAudioClip[] extraClips = new ExtraAudioClip[0];
 
     [Header("Pseudo-Haptic & Audio")]
@@ -46,12 +46,12 @@ public class FeedbackController : MonoBehaviour
     public TMP_Text messageText;
 
     [Header("Pengujian Keyboard (Opsional)")]
-    [Tooltip("Aktifkan tombol A-Z serta 1..8 (MANTAP, KURANG MANTAP, OK, HALO, SELAMAT PAGI, AKU, KAMU, SAYA) untuk uji suara tanpa kamera.")]
+    [Tooltip("Aktifkan tombol A-Z serta 1..0 (MANTAP, KURANG MANTAP, OK, HALO, SELAMAT PAGI, AKU, KAMU, SAYA, NAMA, PERKENALKAN) untuk uji suara tanpa kamera.")]
     public bool allowKeyboardTest = true;
 
     static readonly string[] TestPhraseKeys =
     {
-        "MANTAP", "KURANG MANTAP", "OK", "HALO", "SELAMAT PAGI", "AKU", "KAMU", "SAYA"
+        "MANTAP", "KURANG MANTAP", "OK", "HALO", "SELAMAT PAGI", "AKU", "KAMU", "SAYA", "NAMA", "PERKENALKAN"
     };
 
     // Urutan wajib sama dengan letterClips: A-Z tanpa J.

@@ -28,6 +28,8 @@ public class AgentPacket
     public bool suggest_fallback;
     public LightingInfo lighting;
     public float[] hand_pos;
+    public float[] hand_bounds;
+    public int hand_count;
 }
 
 public class UdpGestureReceiver : MonoBehaviour
