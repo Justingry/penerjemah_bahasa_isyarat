@@ -575,7 +575,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cdb4c4610220fe74897b2510b304ad99, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  receivedData: 
   handDetected: 0
   handX: 0
   handY: 0
