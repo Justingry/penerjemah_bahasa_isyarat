@@ -35,6 +35,8 @@ public class LetterBlock : MonoBehaviour
     [Tooltip("Kunci sumbu Z agar balok tetap sejajar di depan papan dan tidak terdorong ke belakang KubusAlfabet.")]
     public bool lockZAxis = true;
 
+    static readonly RaycastHit[] _rayHits = new RaycastHit[16];
+
     Rigidbody _rb;
     Camera _cam;
     Plane _dragPlane;
@@ -205,8 +207,22 @@ public class LetterBlock : MonoBehaviour
         if (_cam == null) return;
 
         var ray = _cam.ScreenPointToRay(screenPos);
-        if (!Physics.Raycast(ray, out var hit, 100f)) return;
-        if (hit.collider.gameObject != gameObject && hit.collider.GetComponentInParent<LetterBlock>() != this) return;
+        int count = Physics.RaycastNonAlloc(ray, _rayHits, 100f);
+        if (count == 0) return;
+
+        // Pilih balok terdekat yang terkena raycast; abaikan pagar/objek lain di depannya
+        LetterBlock closestBlock = null;
+        float closestDist = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = _rayHits[i];
+            if (hit.distance >= closestDist) continue;
+            var block = hit.collider.GetComponentInParent<LetterBlock>();
+            if (block == null) continue;
+            closestDist = hit.distance;
+            closestBlock = block;
+        }
+        if (closestBlock != this) return;
 
         _dragging = true;
         _rb.isKinematic = false;

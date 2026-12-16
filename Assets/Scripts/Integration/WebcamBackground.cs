@@ -1,144 +1,128 @@
-using System.Net;
-using System.Net.Sockets;
+// Unity 2022.3 / Windows. Replace the existing file; keep its .meta.
+using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class WebcamBackground : MonoBehaviour
 {
-    [Header("Mode Sumber Kamera")]
-    [Tooltip("Centang untuk menerima gambar langsung dari run_pipeline.py (port 5054) tanpa bentrok webcam / OBS.")]
-    public bool usePythonUdpStream = true;
-    public int videoPort = 5054;
-
-    [Header("Mode WebCamTexture (jika Use Python Udp Stream dimatikan)")]
-    [Tooltip("Kosongkan untuk kamera default, atau isi sebagian nama kamera.")]
+    public RawImage targetRawImage;
     public string preferredDeviceName = "";
     public bool mirrorHorizontal = true;
-    public int requestedWidth = 640;
-    public int requestedHeight = 480;
-    public int requestedFps = 30;
+    public int requestedWidth = 1280, requestedHeight = 720, requestedFps = 30;
+    [SerializeField] string activeDevice;
+    [SerializeField] int framesDelivered;
+    WebCamTexture cam;
+    Color32[] pixels;
+    readonly byte[] bytes = new byte[W * H * 4];
+    const int W = 640, H = 360, Header = 16;
+    const string MapName = @"Local\BisindoSensor640_v1";
+    float nextTry, deadline;
+    bool received, warned;
+    int seq;
+    Rect crop;
 
-    [Header("Target UI")]
-    public RawImage targetRawImage;
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
+    static extern IntPtr OpenFileMappingW(uint access, bool inherit, string name);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern IntPtr MapViewOfFile(IntPtr file, uint access, uint hi, uint lo, UIntPtr length);
+    [DllImport("kernel32.dll")] static extern bool UnmapViewOfFile(IntPtr ptr);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr file);
+#endif
 
-    private WebCamTexture _camTex;
-    private Texture2D _streamTex;
-    private UdpClient _rx;
-    private Thread _thread;
-    private volatile bool _running;
-    private readonly object _lock = new object();
-    private byte[] _latestFrame;
-    private bool _hasNewFrame;
-
-    private void Start()
+    void OnEnable()
     {
-        if (targetRawImage == null)
+        if (!targetRawImage) targetRawImage = GetComponentInChildren<RawImage>(true);
+        if (!targetRawImage) { Debug.LogError("WebcamBackground: isi Target Raw Image."); return; }
+        var list = WebCamTexture.devices;
+        foreach (var d in list) Debug.Log("[Webcam] Tersedia: " + d.name);
+        int i = string.IsNullOrWhiteSpace(preferredDeviceName) ? 0 :
+            Array.FindIndex(list, d => d.name.IndexOf(preferredDeviceName, StringComparison.OrdinalIgnoreCase)>=0);
+        if (list.Length==0 || i<0) { Debug.LogError("Periksa Preferred Device Name dan izin kamera."); return; }
+        activeDevice = list[i].name;
+        cam = new WebCamTexture(activeDevice,requestedWidth,requestedHeight,requestedFps);
+        targetRawImage.texture = cam;
+        targetRawImage.color = Color.white;
+        targetRawImage.raycastTarget = false;
+        received = warned = false;
+        nextTry = 0; framesDelivered = 0;
+        deadline = Time.realtimeSinceStartup + 6;
+        cam.Play();
+        Debug.Log("[WebCamTexture] " + activeDevice);
+    }
+
+    void Update()
+    {
+        if (!cam) return;
+        if (!cam.didUpdateThisFrame || cam.width<32 || cam.height<32)
         {
-            Debug.LogError("[WebcamBackground] Target Raw Image belum diisi di Inspector!");
+            if (!received && !warned && Time.realtimeSinceStartup>deadline)
+            {
+                warned=true;
+                Debug.LogError("Tidak ada frame webcam. Tutup pemakai kamera lain dan periksa nama perangkat.");
+            }
             return;
         }
-
-        if (usePythonUdpStream)
-        {
-            StartUdpVideo();
-        }
-        else
-        {
-            StartLocalWebcam();
-        }
-    }
-
-    private void StartUdpVideo()
-    {
-        _streamTex = new Texture2D(2, 2, TextureFormat.RGB24, false);
-        targetRawImage.texture = _streamTex;
-        // Frame dari run_pipeline.py sudah di-flip (cv2.flip), jadi jangan di-mirror dua kali
-        targetRawImage.uvRect = new Rect(0f, 0f, 1f, 1f);
-
-        _running = true;
-        _thread = new Thread(ReceiveVideoLoop) { IsBackground = true };
-        _thread.Start();
-    }
-
-    private void ReceiveVideoLoop()
-    {
+        received=true;
+        int w=cam.width, h=cam.height;
+        float ratio=(float)w/h;
+        float sx=Mathf.Min(1f, (16f/9f)/ratio);
+        float sy=Mathf.Min(1f, ratio/(16f/9f));
+        if (mirrorHorizontal) sx=-sx;
+        if (cam.videoVerticallyMirrored) sy=-sy;
+        crop=new Rect((1-sx)/2,(1-sy)/2,sx,sy);
+        targetRawImage.uvRect=crop;
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+        if (Time.realtimeSinceStartup < nextTry) return;
+        // Python creates the mapping. Never open a second camera or send video over UDP.
+        IntPtr file=OpenFileMappingW(6,false,MapName);
+        if (file==IntPtr.Zero) { nextTry=Time.realtimeSinceStartup+0.5f; return; }
+        IntPtr view=IntPtr.Zero;
         try
         {
-            _rx = new UdpClient(videoPort);
-            IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
-
-            while (_running)
+            view=MapViewOfFile(file,6,0,0,new UIntPtr((uint)(Header+bytes.Length)));
+            if (view==IntPtr.Zero) { nextTry=Time.realtimeSinceStartup+1; return; }
+            if (pixels==null || pixels.Length!=w*h) pixels=new Color32[w*h];
+            pixels=cam.GetPixels32(pixels);
+            // Sample the same UV rectangle as RawImage, with top row first.
+            for (int y=0; y<H; y++)
             {
-                byte[] data = _rx.Receive(ref ep);
-                lock (_lock)
+                int row=Mathf.Clamp((int)((crop.y+crop.height*(1f-(y+.5f)/H))*h),0,h-1)*w;
+                for (int x=0; x<W; x++)
                 {
-                    _latestFrame = data;
-                    _hasNewFrame = true;
+                    int col=Mathf.Clamp((int)((crop.x+crop.width*((x+.5f)/W))*w),0,w-1);
+                    Color32 p=pixels[row+col];
+                    int j=(y*W+x)*4;
+                    bytes[j]=p.r; bytes[j+1]=p.g; bytes[j+2]=p.b; bytes[j+3]=255;
                 }
             }
+            seq = seq>=2147483644 ? 2 : seq+2;
+            Marshal.WriteInt32(view,0,seq-1);
+            Thread.MemoryBarrier();
+            Marshal.WriteInt32(view,4,W);
+            Marshal.WriteInt32(view,8,H);
+            Marshal.WriteInt32(view,12,0x42495331);
+            Marshal.Copy(bytes,0,IntPtr.Add(view,Header),bytes.Length);
+            Thread.MemoryBarrier();
+            Marshal.WriteInt32(view,0,seq);
+            if (++framesDelivered==1) Debug.Log("[Sensor] Frame pertama ditulis ke memori lokal.");
         }
-        catch (SocketException)
+        finally
         {
-            // Socket ditutup saat Play berhenti
+            if (view!=IntPtr.Zero) UnmapViewOfFile(view);
+            CloseHandle(file);
         }
+#endif
     }
 
-    private void Update()
+    void OnDisable()
     {
-        if (!usePythonUdpStream || _streamTex == null) return;
-
-        byte[] frameBytes = null;
-        lock (_lock)
-        {
-            if (_hasNewFrame)
-            {
-                frameBytes = _latestFrame;
-                _hasNewFrame = false;
-            }
-        }
-
-        if (frameBytes != null && frameBytes.Length > 0)
-        {
-            _streamTex.LoadImage(frameBytes, false);
-        }
-    }
-
-    private void StartLocalWebcam()
-    {
-        WebCamDevice[] devices = WebCamTexture.devices;
-        if (devices.Length == 0)
-        {
-            Debug.LogWarning("Tidak ada perangkat kamera yang terdeteksi oleh Unity.");
-            return;
-        }
-
-        string chosen = devices[0].name;
-        foreach (var d in devices)
-        {
-            if (!string.IsNullOrEmpty(preferredDeviceName) &&
-                d.name.ToLowerInvariant().Contains(preferredDeviceName.ToLowerInvariant()))
-            {
-                chosen = d.name;
-            }
-        }
-
-        _camTex = new WebCamTexture(chosen, requestedWidth, requestedHeight, requestedFps);
-        targetRawImage.texture = _camTex;
-        targetRawImage.uvRect = mirrorHorizontal
-            ? new Rect(1f, 0f, -1f, 1f)
-            : new Rect(0f, 0f, 1f, 1f);
-
-        _camTex.Play();
-    }
-
-    private void OnDestroy()
-    {
-        _running = false;
-        _rx?.Close();
-        _thread?.Join(200);
-
-        if (_camTex != null && _camTex.isPlaying)
-            _camTex.Stop();
+        if (!cam) return;
+        if (targetRawImage && targetRawImage.texture==cam) targetRawImage.texture=null;
+        cam.Stop();
+        Destroy(cam);
+        cam=null;
     }
 }
