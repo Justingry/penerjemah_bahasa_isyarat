@@ -5,11 +5,4 @@ EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Scenes: []
-  m_configObjects:
-    UnityEditor.XR.ARCore.ARCoreSettings: {fileID: 11400000, guid: 270abe38d02981e4aaaafdb4a7c458fc, type: 2}
-    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 289c1b55c9541489481df5cc06664110, type: 3}
-<<<<<<< Updated upstream
-=======
-    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 7eedc14591a04714fb0f421677a6fdd7, type: 2}
-    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 66da2a85bb5320e4eb7ee94dc6d43d3f, type: 2}
->>>>>>> Stashed changes
+  m_configObjects: {}
