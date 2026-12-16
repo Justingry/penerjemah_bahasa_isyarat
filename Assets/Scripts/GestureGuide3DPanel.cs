@@ -1,137 +1,340 @@
 using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
+using TMPro;
 
 namespace SignTranslator.UI
 {
-    /// <summary>
-    /// Panel "Panduan Gestur 3D": menampilkan model 3D contoh gestur untuk huruf
-    /// yang sedang dikenali.
-    ///
-    /// Cara kerja: model ditaruh di "panggung" kecil yang letaknya jauh dari adegan
-    /// utama. Sebuah kamera khusus memotretnya ke RenderTexture, lalu RenderTexture itu
-    /// ditampilkan di RawImage pada panel body-locked. Dengan begitu model 3D tampil
-    /// di dalam panel tanpa mengganggu adegan webcam/AR milik tim.
-    ///
-    /// Model TIDAK dimodifikasi: posisi, rotasi, dan skala disesuaikan lewat daftar
-    /// "Models" di Inspector (per huruf), bukan dengan mengubah prefab tim.
-    /// </summary>
     public class GestureGuide3DPanel : MonoBehaviour
     {
         [Serializable]
         public class LetterModel
         {
-            public string letter;                 // mis. "A"
-            public GameObject prefab;             // model/prefab 3D untuk huruf ini
-            public Vector3 localPosition = Vector3.zero;
-            public Vector3 localEulerAngles = Vector3.zero;
-            public float localScale = 1f;         // pengali terhadap skala asli prefab
+            public string letter;
+
+            public GameObject prefab;
+
+            public Vector3 localPosition =
+                Vector3.zero;
+
+            public Vector3 localEulerAngles =
+                Vector3.zero;
+
+            public float localScale = 1f;
         }
 
-        [Header("Panggung model")]
-        [SerializeField] private Transform modelAnchor;
-        [SerializeField] private float rotateSpeedDegPerSecond = 30f;
+        [Header("Panggung Model")]
+        [SerializeField]
+        private Transform modelAnchor;
 
-        [Header("Teks keterangan")]
-        [SerializeField] private TMP_Text captionText;
-        [SerializeField] private string idleCaption = "Tunjukkan gestur ke kamera";
-        [SerializeField] private string captionFormat = "Contoh gestur huruf {0}";
-        [SerializeField] private string missingModelCaptionFormat = "Contoh gestur huruf {0} belum tersedia";
+        [SerializeField]
+        private Camera guideCamera;
 
-        [Header("Pemetaan huruf ke model 3D")]
-        [SerializeField] private LetterModel[] models;
+        [SerializeField]
+        private float rotateSpeedDegPerSecond = 20f;
 
-        private readonly Dictionary<string, GameObject> spawned =
-            new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+        [Header("Pengaturan Kamera")]
+        [SerializeField]
+        private bool autoFrame = true;
 
-        private string currentLetter;
+        [Range(1f, 3f)]
+        [SerializeField]
+        private float cameraPadding = 1.25f;
 
-        private void Start()
+        [Header("Teks")]
+        [SerializeField]
+        private TMP_Text captionText;
+
+        [Header("Daftar Model")]
+        [SerializeField]
+        private LetterModel[] models;
+
+        private readonly Dictionary<string, GameObject>
+            spawned =
+                new Dictionary<string, GameObject>(
+                    StringComparer.OrdinalIgnoreCase
+                );
+
+        private GameObject currentModel;
+        private string currentLetter = "";
+
+        private void Awake()
         {
             Clear();
         }
 
         private void Update()
         {
-            // Putar pelan supaya pengguna bisa melihat model dari berbagai sisi.
-            if (modelAnchor != null && !string.IsNullOrEmpty(currentLetter))
-                modelAnchor.Rotate(0f, rotateSpeedDegPerSecond * Time.deltaTime, 0f, Space.Self);
+            if (currentModel == null ||
+                modelAnchor == null)
+                return;
+
+            modelAnchor.Rotate(
+                0f,
+                rotateSpeedDegPerSecond *
+                Time.deltaTime,
+                0f,
+                Space.Self
+            );
         }
 
-        /// <summary>Tampilkan model contoh gestur untuk huruf ini.</summary>
         public void ShowLetter(string letter)
         {
-            if (string.IsNullOrEmpty(letter))
+            TryShowLetter(letter);
+        }
+
+        public bool TryShowLetter(string letter)
+        {
+            if (string.IsNullOrWhiteSpace(letter))
             {
                 Clear();
-                return;
+                return false;
             }
-
-            // Huruf sama dengan yang sedang tampil: tidak perlu diulang.
-            if (string.Equals(letter, currentLetter, StringComparison.OrdinalIgnoreCase)) return;
 
             if (modelAnchor == null)
             {
-                Debug.LogWarning("[GestureGuide3DPanel] 'Model Anchor' belum diisi di Inspector.");
-                return;
+                Debug.LogError(
+                    "[Guide3D] Model Anchor belum diisi."
+                );
+
+                return false;
             }
 
-            currentLetter = letter;
-            HideAll();
-            modelAnchor.localRotation = Quaternion.identity; // mulai dari tampak depan
+            if (guideCamera == null ||
+                guideCamera == Camera.main)
+            {
+                Debug.LogError(
+                    "[Guide3D] Isi Guide Camera " +
+                    "dengan kamera khusus model."
+                );
 
-            LetterModel entry = FindEntry(letter);
+                return false;
+            }
+
+            if (guideCamera.targetTexture == null)
+            {
+                Debug.LogError(
+                    "[Guide3D] GuideCamera belum " +
+                    "memiliki RenderTexture."
+                );
+
+                return false;
+            }
+
+            letter = letter.Trim().ToUpperInvariant();
+
+            if (currentLetter == letter &&
+                currentModel != null)
+            {
+                return true;
+            }
+
+            LetterModel entry = FindModel(letter);
+
             if (entry == null || entry.prefab == null)
             {
-                SetCaption(string.Format(missingModelCaptionFormat, letter.ToUpperInvariant()));
-                return;
+                Debug.LogWarning(
+                    $"[Guide3D] Prefab {letter} belum tersedia."
+                );
+
+                Clear();
+                return false;
             }
 
-            if (!spawned.TryGetValue(entry.letter, out GameObject instance) || instance == null)
+            HideAll();
+
+            modelAnchor.localRotation =
+                Quaternion.identity;
+
+            if (!spawned.TryGetValue(
+                letter,
+                out GameObject instance
+            ) || instance == null)
             {
-                instance = Instantiate(entry.prefab, modelAnchor);
-                instance.transform.localPosition = entry.localPosition;
-                instance.transform.localEulerAngles = entry.localEulerAngles;
-                instance.transform.localScale = entry.prefab.transform.localScale * entry.localScale;
-                spawned[entry.letter] = instance;
+                instance = Instantiate(
+                    entry.prefab,
+                    modelAnchor
+                );
+
+                instance.name =
+                    "GuideModel_" + letter;
+
+                instance.transform.localPosition =
+                    entry.localPosition;
+
+                instance.transform.localEulerAngles =
+                    entry.localEulerAngles;
+
+                instance.transform.localScale =
+                    entry.prefab.transform.localScale *
+                    Mathf.Max(0.001f, entry.localScale);
+
+                spawned[letter] = instance;
             }
 
             instance.SetActive(true);
-            SetCaption(string.Format(captionFormat, letter.ToUpperInvariant()));
-        }
 
-        /// <summary>Sembunyikan model dan kembali ke keterangan awal.</summary>
-        public void Clear()
-        {
-            currentLetter = null;
-            HideAll();
-            SetCaption(idleCaption);
-        }
+            currentModel = instance;
+            currentLetter = letter;
 
-        private LetterModel FindEntry(string letter)
-        {
-            if (models == null) return null;
-            foreach (LetterModel m in models)
+            // Gunakan layer GuideModel jika tersedia.
+            int guideLayer =
+                LayerMask.NameToLayer("GuideModel");
+
+            if (guideLayer >= 0)
             {
-                if (m == null || string.IsNullOrEmpty(m.letter)) continue;
-                if (string.Equals(m.letter.Trim(), letter, StringComparison.OrdinalIgnoreCase))
-                    return m;
+                SetLayerRecursively(
+                    instance,
+                    guideLayer
+                );
+
+                guideCamera.cullingMask =
+                    1 << guideLayer;
             }
+
+            guideCamera.enabled = true;
+
+            if (autoFrame)
+            {
+                FrameModel(instance);
+            }
+
+            if (captionText != null)
+            {
+                captionText.text =
+                    "Contoh gestur " + letter;
+            }
+
+            Debug.Log(
+                $"[Guide3D] Model {letter} ditampilkan."
+            );
+
+            return true;
+        }
+
+        private void FrameModel(GameObject model)
+        {
+            Renderer[] renderers =
+                model.GetComponentsInChildren<Renderer>();
+
+            if (renderers.Length == 0)
+            {
+                Debug.LogWarning(
+                    "[Guide3D] Renderer model tidak ditemukan."
+                );
+
+                return;
+            }
+
+            Bounds bounds = renderers[0].bounds;
+
+            for (int i = 1; i < renderers.Length; i++)
+            {
+                bounds.Encapsulate(
+                    renderers[i].bounds
+                );
+            }
+
+            float radius =
+                Mathf.Max(
+                    bounds.extents.magnitude,
+                    0.001f
+                );
+
+            float aspect = Mathf.Max(
+                guideCamera.aspect,
+                0.01f
+            );
+
+            guideCamera.orthographic = true;
+
+            guideCamera.orthographicSize =
+                radius *
+                cameraPadding /
+                Mathf.Min(1f, aspect);
+
+            float cameraDistance =
+                Mathf.Max(1f, radius * 3f);
+
+            guideCamera.transform.position =
+                bounds.center -
+                guideCamera.transform.forward *
+                cameraDistance;
+
+            guideCamera.nearClipPlane = 0.001f;
+
+            guideCamera.farClipPlane =
+                cameraDistance + radius * 4f + 1f;
+        }
+
+        private LetterModel FindModel(string letter)
+        {
+            if (models == null)
+                return null;
+
+            foreach (LetterModel model in models)
+            {
+                if (model == null ||
+                    string.IsNullOrWhiteSpace(
+                        model.letter
+                    ))
+                    continue;
+
+                if (string.Equals(
+                    model.letter.Trim(),
+                    letter,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    return model;
+                }
+            }
+
             return null;
+        }
+
+        private void SetLayerRecursively(
+            GameObject obj,
+            int layer)
+        {
+            obj.layer = layer;
+
+            foreach (Transform child in obj.transform)
+            {
+                SetLayerRecursively(
+                    child.gameObject,
+                    layer
+                );
+            }
         }
 
         private void HideAll()
         {
-            foreach (KeyValuePair<string, GameObject> kv in spawned)
+            foreach (var pair in spawned)
             {
-                if (kv.Value != null) kv.Value.SetActive(false);
+                if (pair.Value != null)
+                {
+                    pair.Value.SetActive(false);
+                }
             }
         }
 
-        private void SetCaption(string text)
+        public void Clear()
         {
-            if (captionText != null) captionText.text = text;
+            HideAll();
+
+            currentLetter = "";
+            currentModel = null;
+
+            if (captionText != null)
+            {
+                captionText.text = "";
+            }
+
+            if (guideCamera != null &&
+                guideCamera != Camera.main)
+            {
+                guideCamera.enabled = false;
+            }
         }
     }
 }
