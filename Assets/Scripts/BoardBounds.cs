@@ -60,6 +60,7 @@ public class BoardBounds : MonoBehaviour
         if (transform.Find(childName) != null) return;
 
         var go = new GameObject(childName);
+        go.layer = 2; // Ignore Raycast agar Pagar_Depan tidak menghalangi klik/drag balok
         go.transform.SetParent(transform, false);
         go.transform.localPosition = localPos;
         go.transform.localRotation = Quaternion.identity;
