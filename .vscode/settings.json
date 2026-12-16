@@ -67,5 +67,5 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "penerjemah_bahasa_isyarat.slnx"
+    "dotnet.defaultSolution": "penerjemah_bahasa_isyarat.sln"
 }
