@@ -30401,7 +30401,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6e5a16f37f045584f81dcb88faec5b15, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  laptopIp: 192.168.1.12
+  laptopIp: 10.187.102.23
   cameraPort: 5054
   receiver: {fileID: 1031002187}
   fps: 12
