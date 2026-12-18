@@ -12,6 +12,135 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class LetterSpawner : MonoBehaviour
 {
+    [Header("Pengaturan Batas Bawah Balok")]
+    public RectTransform panelBawah;
+
+    [Range(0f, 100f)]
+    public float jarakDariPanel = 20f;
+
+    private Transform lantaiBalok;
+    private BoxCollider colliderLantai;
+    private Camera kameraUtama;
+
+    private readonly Vector3[] sudutPanel =
+        new Vector3[4];
+
+    void Start()
+    {
+        kameraUtama = Camera.main;
+
+        if (panelBawah == null)
+        {
+            GameObject panel =
+                GameObject.Find("UI_BottomPanel");
+
+            if (panel != null)
+            {
+                panelBawah =
+                    panel.GetComponent<RectTransform>();
+            }
+        }
+
+        if (panelBawah == null || kameraUtama == null)
+        {
+            Debug.LogWarning(
+                "[Balok] Panel bawah atau kamera tidak ditemukan."
+            );
+            return;
+        }
+
+        GameObject lantai =
+            new GameObject("Batas_Bawah_Balok");
+
+        lantai.layer = 2;
+
+        lantaiBalok = lantai.transform;
+
+        colliderLantai =
+            lantai.AddComponent<BoxCollider>();
+
+        colliderLantai.size =
+            new Vector3(
+                spawnHalfWidth * 2f + blockSize * 2f,
+                0.5f,
+                blockSize + 0.5f
+            );
+
+        UpdateLantai();
+    }
+
+    void LateUpdate()
+    {
+        UpdateLantai();
+    }
+
+    void UpdateLantai()
+    {
+        if (panelBawah == null ||
+            kameraUtama == null ||
+            lantaiBalok == null)
+            return;
+
+        panelBawah.GetWorldCorners(sudutPanel);
+
+        Canvas canvas =
+            panelBawah.GetComponentInParent<Canvas>();
+
+        Camera kameraUI = null;
+
+        if (canvas != null &&
+            canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+        {
+            kameraUI = canvas.worldCamera;
+        }
+
+        Vector2 posisiPanel =
+            RectTransformUtility.WorldToScreenPoint(
+                kameraUI,
+                sudutPanel[1]
+            );
+
+        float targetY =
+            posisiPanel.y + jarakDariPanel;
+
+        Ray ray = kameraUtama.ScreenPointToRay(
+            new Vector3(
+                kameraUtama.pixelRect.center.x,
+                targetY,
+                0f
+            )
+        );
+
+        Plane bidangBalok = new Plane(
+            Vector3.forward,
+            new Vector3(0f, 0f, spawnOrigin.z)
+        );
+
+        if (!bidangBalok.Raycast(ray, out float distance))
+            return;
+
+        Vector3 titik = ray.GetPoint(distance);
+
+        Vector3 posisiLantai = new Vector3(
+            spawnOrigin.x,
+            titik.y - colliderLantai.size.y * 0.5f,
+            spawnOrigin.z
+        );
+
+        if ((lantaiBalok.position - posisiLantai)
+            .sqrMagnitude > 0.000001f)
+        {
+            lantaiBalok.position = posisiLantai;
+        }
+    }
+
+    void OnDestroy()
+    {
+        if (lantaiBalok != null)
+        {
+            Destroy(lantaiBalok.gameObject);
+        }
+    }
     [Header("Balok")]
     [Tooltip("Prefab balok huruf (opsional). Jika kosong, balok dibuat otomatis lewat kode.")]
     public LetterBlock blockPrefab;
