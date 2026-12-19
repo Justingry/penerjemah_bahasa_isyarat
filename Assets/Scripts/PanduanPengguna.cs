@@ -24,6 +24,19 @@ public sealed class PanduanPengguna : MonoBehaviour
     [Range(.4f,1.5f)] public float kecepatan = 1;
     [Range(.6f,2f)] public float ruang = 1.15f;
     public bool bukaSaatMulai;
+    [Header("Optimasi animasi perkenalan")]
+    [Range(320,800)] public int lebarTeksturDemo = 512;
+    [Tooltip("Batas pembaruan kamera demo saja. 0 = setiap frame.")]
+    [Range(0,60)] public int fpsDemo = 30;
+    public bool SedangTerbuka => modal && modal.activeInHierarchy;
+    double berikut;
+    bool gambarDemo;
+    Canvas canvasBatal;
+    readonly GUIContent konten = new GUIContent();
+    static readonly string[] judul = {"1. Siapkan kamera","2. Peragakan isyarat","3. Periksa hasil"};
+    static readonly string[] cara = {"Pastikan tangan terlihat jelas dan cukup terang.",
+        "Tahan pose atau selesaikan gerakan di depan kamera.",
+        "Tunggu balok muncul. Tekan Batal untuk menghapus hasil terakhir."};
     static readonly Color biru = new Color32(46,134,193,255);
     static readonly Color gelap = new Color32(13,32,48,255);
     GameObject ui, modal;
@@ -94,7 +107,7 @@ public sealed class PanduanPengguna : MonoBehaviour
         tutupArea=AreaKlik("Tutup",.732f,Tutup);
         modal.SetActive(false);
         siap=model && model.GetComponentsInChildren<Animator>(true).Any(a=>a.enabled && a.runtimeAnimatorController);
-        if(siap) Siapkan();
+        if(model) model.SetActive(false); // Alokasi kamera dan tekstur hanya saat dibuka.
         Posisi();
         if(bukaSaatMulai) Buka();
     }
@@ -103,22 +116,31 @@ public sealed class PanduanPengguna : MonoBehaviour
     {
         var r=(RectTransform)batal.transform;
         r.GetWorldCorners(pojok);
-        var canvas=batal.GetComponentInParent<Canvas>().rootCanvas;
+        if (!canvasBatal) canvasBatal = batal.GetComponentInParent<Canvas>();
+        if (!canvasBatal) return;
+        var canvas=canvasBatal.rootCanvas;
         Camera cam=canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
         Vector2 kiri=RectTransformUtility.WorldToScreenPoint(cam,pojok[0]);
         Vector2 kanan=RectTransformUtility.WorldToScreenPoint(cam,pojok[2]);
         float lebar=Mathf.Max(84,kanan.x-kiri.x);
-        tombol.sizeDelta=new Vector2(lebar,Mathf.Max(28,kanan.y-kiri.y));
-        tombol.anchoredPosition=new Vector2(kiri.x-10-lebar*.5f,(kiri.y+kanan.y)*.5f);
-        tombol.gameObject.SetActive(batal.gameObject.activeInHierarchy);
-        kartu.anchorMin=kartu.anchorMax=new Vector2(.5f,.5f);
-        kartu.anchoredPosition=Vector2.zero;
-        kartu.sizeDelta=UkuranKartu();
+        Vector2 ukuranTombol = new Vector2(lebar,Mathf.Max(28,kanan.y-kiri.y));
+        Vector2 posisiTombol = new Vector2(kiri.x-10-lebar*.5f,(kiri.y+kanan.y)*.5f);
+        if(tombol.sizeDelta != ukuranTombol) tombol.sizeDelta = ukuranTombol;
+        if(tombol.anchoredPosition != posisiTombol) tombol.anchoredPosition = posisiTombol;
+        bool tampil=batal.gameObject.activeInHierarchy;
+        if(tombol.gameObject.activeSelf != tampil) tombol.gameObject.SetActive(tampil);
+        if(kartu.anchorMin != new Vector2(.5f,.5f) || kartu.anchorMax != new Vector2(.5f,.5f))
+        {
+            kartu.anchorMin=kartu.anchorMax=new Vector2(.5f,.5f);
+            kartu.anchoredPosition=Vector2.zero;
+        }
+        Vector2 ukuranBaru = UkuranKartu();
+        if(kartu.sizeDelta != ukuranBaru) kartu.sizeDelta=ukuranBaru;
     }
     Vector2 UkuranKartu()
     {
-        return new Vector2(Mathf.Min(Screen.width*.945f,Screen.height*2.1f,1480f),
-                           Mathf.Min(Screen.height*.93f,Screen.width*.68f,850f));
+        return new Vector2(Mathf.Min(Mathf.Min(Screen.width*.945f,Screen.height*2.1f),1480f),
+                           Mathf.Min(Mathf.Min(Screen.height*.93f,Screen.width*.68f),850f));
     }
     RectTransform AreaKlik(string judul,float x,UnityEngine.Events.UnityAction aksi)
     {
@@ -139,15 +161,16 @@ public sealed class PanduanPengguna : MonoBehaviour
     }
     void Label(Rect r,string isi,float ukuranTeks,bool tebal,bool tengah,Color warna)
     {
-        if(tulisan==null) tulisan=new GUIStyle(GUI.skin.label);
-        tulisan.padding=new RectOffset(0,0,0,0);
+        if(tulisan==null)
+            tulisan=new GUIStyle(GUI.skin.label) { padding=new RectOffset(0,0,0,0) };
         tulisan.alignment=tengah?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
         tulisan.fontStyle=tebal?FontStyle.Bold:FontStyle.Normal;
         tulisan.wordWrap=true;
         tulisan.richText=false;
         tulisan.normal.textColor=warna;
         tulisan.fontSize=Mathf.Max(12,Mathf.RoundToInt(ukuranTeks));
-        var teks=new GUIContent(isi);
+        var teks=konten;
+        teks.text=isi;
         while(tulisan.fontSize>12 && tulisan.CalcHeight(teks,r.width)>r.height)
             tulisan.fontSize--;
         GUI.Label(r,teks,tulisan);
@@ -177,10 +200,6 @@ public sealed class PanduanPengguna : MonoBehaviour
             Label(R(.035f,.028f,.93f,.122f),"Panduan Pengguna",30*u,true,true,putih);
             Warna(R(.035f,.16f,.93f,.003f),new Color32(53,87,109,255));
             Warna(R(.462f,.204f,.002f,.74f),new Color32(53,87,109,255));
-            string[] judul={"1. Siapkan kamera","2. Peragakan isyarat","3. Periksa hasil"};
-            string[] cara={"Pastikan tangan terlihat jelas dan cukup terang.",
-                "Tahan pose atau selesaikan gerakan di depan kamera.",
-                "Tunggu balok muncul. Tekan Batal untuk menghapus hasil terakhir."};
             for(int i=0;i<3;i++)
             {
                 float a=.195f+.25f*i;
@@ -190,7 +209,7 @@ public sealed class PanduanPengguna : MonoBehaviour
             Label(R(.49f,.18f,.462f,.105f),"Perkenalkan, nama aku Daffa",21*u,true,true,putih);
             var area=R(.49f,.3f,.462f,.41f);
             Warna(area,new Color32(20,48,71,255));
-            if(siap && rt) GUI.DrawTexture(area,rt,ScaleMode.ScaleToFit,false);
+            if(gambarDemo && rt && rt.IsCreated()) GUI.DrawTexture(area,rt,ScaleMode.ScaleToFit,false);
             Label(R(.49f,.711f,.462f,.096f),status,19*u,true,true,terang);
             var ulang=R(.49f,.826f,.22f,.12f);
             var tutup=R(.732f,.826f,.22f,.12f);
@@ -209,7 +228,12 @@ public sealed class PanduanPengguna : MonoBehaviour
         foreach(var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer=layer;
         pemain=model.GetComponentsInChildren<Animator>(true);
         renderers=model.GetComponentsInChildren<Renderer>(true).Where(x=>x is MeshRenderer || x is SkinnedMeshRenderer).ToArray();
-        foreach(var r in renderers) if(r is SkinnedMeshRenderer sk) sk.updateWhenOffscreen=true;
+        foreach(var r in renderers)
+        {
+            r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows=false;
+            if(r is SkinnedMeshRenderer sk) sk.updateWhenOffscreen=true;
+        }
         var go=new GameObject("Kamera Demo Daffa");
         go.transform.SetParent(transform,false);
         kamera=go.AddComponent<Camera>();
@@ -218,7 +242,13 @@ public sealed class PanduanPengguna : MonoBehaviour
         kamera.cullingMask=1<<layer;
         kamera.clearFlags=CameraClearFlags.SolidColor;
         kamera.backgroundColor=new Color32(20,48,71,255);
-        rt=new RenderTexture(800,400,24);
+        BisindoPreviewBudget.Siapkan(kamera);
+        int w = Mathf.Clamp(lebarTeksturDemo,320,800);
+        rt=new RenderTexture(w,w/2,24,RenderTextureFormat.ARGB32)
+        {
+            name="BISINDO - Demo Daffa", filterMode=FilterMode.Bilinear,
+            useMipMap=false, autoGenerateMips=false, antiAliasing=1
+        };
         rt.Create();
         kamera.targetTexture=rt;
 
@@ -233,12 +263,17 @@ public sealed class PanduanPengguna : MonoBehaviour
     {
 
         if(modal) modal.SetActive(false);
+        gambarDemo=false;
         if(kamera) kamera.enabled=false;
         if(model) model.SetActive(false);
     }
     public void Ulang()
     {
-        if(!siap){status="Demo belum terpasang";return;}
+        if(!SedangTerbuka) return;
+        if(siap && !kamera) Siapkan();
+        if(!siap || !kamera){status="Demo belum terpasang";return;}
+        berikut = 0;
+        gambarDemo = false;
         model.SetActive(false);
         model.SetActive(true);
         foreach(var a in pemain)
@@ -251,14 +286,27 @@ public sealed class PanduanPengguna : MonoBehaviour
             a.Rebind();
             a.Update(0f);
         }
-        kamera.enabled=true;
+        // LateUpdate menyalakan kamera setelah posisi dan ukuran disiapkan.
         status="D – A – F – F – A";
     }
     void LateUpdate()
     {
         if(!ui || !batal) return;
         Posisi();
-        if(!modal.activeSelf || !siap) return;
+        if(!SedangTerbuka || !siap || !kamera || !rt)
+        {
+            if(kamera && kamera.enabled) kamera.enabled=false;
+            return;
+        }
+        if(!rt.IsCreated())
+        {
+            gambarDemo=false;
+            if(!rt.Create()){kamera.enabled=false;return;}
+        }
+        bool render = BisindoPreviewBudget.Waktunya(ref berikut, fpsDemo, !gambarDemo);
+        if(kamera.enabled!=render) kamera.enabled=render;
+        if(!render) return;
+        gambarDemo=true;
         if(gunakanKameraAsal)
         {
             kamera.transform.SetPositionAndRotation(model.transform.TransformPoint(posisiKamera),Quaternion.Euler(sudut));
@@ -278,7 +326,8 @@ public sealed class PanduanPengguna : MonoBehaviour
             if(!ada) b=r.bounds; else b.Encapsulate(r.bounds);
             ada=true;
         }
-        if(!ada) {status="Model tidak terlihat";return;}
+        if(!ada) {status="Model tidak terlihat";kamera.enabled=false;gambarDemo=false;return;}
+        status="D – A – F – F – A";
         float radius=Mathf.Max(.001f,b.extents.magnitude);
         var q=Quaternion.Euler(sudut);
         float d=radius*3+1;
@@ -292,7 +341,7 @@ public sealed class PanduanPengguna : MonoBehaviour
     void OnDestroy()
     {
         if(ui)Destroy(ui);
-        if(kamera) kamera.targetTexture=null;
+        if(kamera) {kamera.targetTexture=null;Destroy(kamera.gameObject);}
         if(rt){rt.Release();Destroy(rt);}
     }
 #if UNITY_EDITOR

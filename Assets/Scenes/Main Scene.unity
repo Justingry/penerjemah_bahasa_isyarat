@@ -642,14 +642,26 @@ MonoBehaviour:
   kameraUtama: {fileID: 853922461}
   koleksi: {fileID: 2011521119}
   lebarPanel: 0.23
-  sudut: {x: 0, y: 90, z: 0}
+  modeKamera: 0
+  sudut: {x: 0, y: 180, z: 0}
   ruangModel: 1.18
   contohAwal: A
+  ikutiSudutSceneTangan: 1
   panelBawah: {fileID: 0}
   handLocked: 1
   rasioTinggiPanduan: 0.7
   kecepatanMengikuti: 8
   tahanPosisi: 1.5
+  resolusiPanduan: 320
+  fpsPanduan: 24
+  simpanPoseStatis: 1
+  jedaSaatDemo: 1
+  sceneTangan: {fileID: 0}
+  jalurPilihan: 
+  materialTangan: {fileID: 0}
+  paksaCokelat: 0
+  cokelatJikaPutih: 1
+  warnaCokelat: {r: 0.6784314, g: 0.40784314, b: 0.25882354, a: 1}
 --- !u!4 &8850328
 Transform:
   m_ObjectHideFlags: 0
@@ -18485,6 +18497,8 @@ MonoBehaviour:
   kecepatan: 1
   ruang: 1.15
   bukaSaatMulai: 0
+  lebarTeksturDemo: 512
+  fpsDemo: 30
 --- !u!4 &884625339
 Transform:
   m_ObjectHideFlags: 0
