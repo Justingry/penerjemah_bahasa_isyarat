@@ -1,6 +1,7 @@
 // Unity 2022.3 - simpan di Assets/Scripts, BUKAN Assets/Editor.
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using System.Linq;
 using System.Collections.Generic;
@@ -88,6 +89,138 @@ public sealed class PanduanPengguna : MonoBehaviour
         Teks(r,judul,.04f,.06f,.92f,.88f,19,true);
         return r;
     }
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
+    [Header("Klik PC - Panduan dan Batal")]
+    [Tooltip("Hanya untuk mouse. Pakai onClick cadangan jika Unity tidak mengirim klik normal.")]
+    public bool klikCadanganPC = true;
+    [Tooltip("Tampilkan hasil pemeriksaan di Console Editor dengan awalan [KlikUI]. F8 untuk menguji Panduan.")]
+    public bool logKlikEditor = true;
+
+    Button panduanPC, ulangPC, tutupPC, ditekanPC;
+    int klikTerakhir = -1;
+    bool lewatCadangan;
+    readonly List<RaycastResult> hasilKlik = new List<RaycastResult>(8);
+
+    [System.Diagnostics.Conditional("UNITY_EDITOR")]
+    void CatatKlik(string pesan)
+    {
+        if(logKlikEditor) Debug.Log("[KlikUI] " + pesan, this);
+    }
+
+    void SiapkanKlikPC()
+    {
+        panduanPC = tombol.GetComponent<Button>();
+        ulangPC = ulangArea.GetComponent<Button>();
+        tutupPC = tutupArea.GetComponent<Button>();
+        foreach(var b in new[]{panduanPC, ulangPC, tutupPC})
+            b.onClick.AddListener(() => SudahKlik(b));
+        batal.onClick.AddListener(CatatBatal);
+#if UNITY_EDITOR
+        int jumlah = UnityEngine.Object.FindObjectsOfType<EventSystem>().Count(e => e.isActiveAndEnabled);
+        CatatKlik($"Siap. EventSystem aktif: {jumlah}. F8 = buka/tutup panduan. " +
+            $"Listener Inspector Batal: {batal.onClick.GetPersistentEventCount()}.");
+#endif
+    }
+
+    void CatatBatal() => SudahKlik(batal);
+    void SudahKlik(Button b)
+    {
+        klikTerakhir = Time.frameCount;
+        ditekanPC = null;
+        CatatKlik((lewatCadangan ? "Cadangan: " : "onClick normal: ") + b.name);
+    }
+
+    static bool DiTombol(Button b, Vector2 pos)
+    {
+        if(!b || !b.isActiveAndEnabled || !b.IsInteractable()) return false;
+        var c = b.GetComponentInParent<Canvas>();
+        if(!c || !c.isActiveAndEnabled) return false;
+        c = c.rootCanvas;
+        Camera cam = c.renderMode == RenderMode.ScreenSpaceOverlay ? null : c.worldCamera;
+        if(!RectTransformUtility.RectangleContainsScreenPoint((RectTransform)b.transform,pos,cam)) return false;
+        var g = b.targetGraphic;
+        return g && g.isActiveAndEnabled && g.raycastTarget && g.Raycast(pos,cam);
+    }
+
+    Button CariKlik(Vector2 pos)
+    {
+        Button a = SedangTerbuka ? ulangPC : panduanPC;
+        Button b = SedangTerbuka ? tutupPC : batal;
+        Button kandidat = DiTombol(a,pos) ? a : DiTombol(b,pos) ? b : null;
+        var es = EventSystem.current;
+        GameObject atas = null;
+        if(es && es.isActiveAndEnabled)
+        {
+            hasilKlik.Clear();
+            es.RaycastAll(new PointerEventData(es){ position = pos },hasilKlik);
+            if(hasilKlik.Count > 0) atas = hasilKlik[0].gameObject;
+            hasilKlik.Clear();
+        }
+        string modul = es && es.currentInputModule ? es.currentInputModule.GetType().Name : "tidak aktif";
+        CatatKlik($"Mouse {pos}, modul={modul}, sasaran={(kandidat ? kandidat.name : "-")}, " +
+            $"teratas={(atas ? atas.name : "-")}.");
+        // Jangan meneruskan klik ke tombol di belakang panel atau dialog lain.
+        if(kandidat && atas && atas.GetComponentInParent<Button>() != kandidat)
+        {
+            CatatKlik("Tertutup oleh " + atas.name + ". Periksa Raycast Target objek ini.");
+            return null;
+        }
+        return kandidat;
+    }
+
+    // EventSystem memproses klik di Update. Periksa hasilnya setelah itu, di LateUpdate.
+    void PeriksaKlikPC()
+    {
+        if(!Application.isFocused || !ui.activeInHierarchy)
+        {
+            ditekanPC = null;
+            return;
+        }
+        bool turun=false, naik=false, uji=false;
+        Vector2 pos=Vector2.zero;
+#if ENABLE_INPUT_SYSTEM
+        var mouse=UnityEngine.InputSystem.Mouse.current;
+        if(mouse!=null)
+        {
+            turun=mouse.leftButton.wasPressedThisFrame;
+            naik=mouse.leftButton.wasReleasedThisFrame;
+            if(turun || naik) pos=mouse.position.ReadValue();
+        }
+#if UNITY_EDITOR
+        var kb=UnityEngine.InputSystem.Keyboard.current;
+        uji=kb!=null && kb.f8Key.wasPressedThisFrame;
+#endif
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if(!turun && !naik)
+        {
+            turun=Input.GetMouseButtonDown(0);
+            naik=Input.GetMouseButtonUp(0);
+            if(turun || naik) pos=Input.mousePosition;
+        }
+#if UNITY_EDITOR
+        uji = uji || Input.GetKeyDown(KeyCode.F8);
+#endif
+#endif
+        if(klikTerakhir == Time.frameCount) return;
+        if(uji && logKlikEditor)
+        {
+            ditekanPC=null;
+            CatatKlik("F8: menguji panel tanpa mouse.");
+            if(SedangTerbuka) Tutup(); else Buka();
+            return;
+        }
+        if(turun) ditekanPC=CariKlik(pos);
+        if(!naik) return;
+        var b=ditekanPC;
+        ditekanPC=null;
+        if(!b || CariKlik(pos)!=b || !klikCadanganPC) return;
+        lewatCadangan=true;
+        try { b.onClick.Invoke(); }
+        finally { lewatCadangan=false; }
+    }
+#endif
+
     void Start()
     {
         if(!batal){ Debug.LogError("[Panduan] Isi referensi tombol Batal."); return; }
@@ -109,6 +242,9 @@ public sealed class PanduanPengguna : MonoBehaviour
         siap=model && model.GetComponentsInChildren<Animator>(true).Any(a=>a.enabled && a.runtimeAnimatorController);
         if(model) model.SetActive(false); // Alokasi kamera dan tekstur hanya saat dibuka.
         Posisi();
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
+        SiapkanKlikPC();
+#endif
         if(bukaSaatMulai) Buka();
     }
 
@@ -293,6 +429,9 @@ public sealed class PanduanPengguna : MonoBehaviour
     {
         if(!ui || !batal) return;
         Posisi();
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
+        PeriksaKlikPC();
+#endif
         if(!SedangTerbuka || !siap || !kamera || !rt)
         {
             if(kamera && kamera.enabled) kamera.enabled=false;
@@ -336,10 +475,20 @@ public sealed class PanduanPengguna : MonoBehaviour
         kamera.nearClipPlane=.001f;
         kamera.farClipPlane=d+radius*4+2;
     }
-    void OnDisable(){Tutup();if(ui)ui.SetActive(false);}
+    void OnDisable()
+    {
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
+        ditekanPC=null;
+#endif
+        Tutup();
+        if(ui) ui.SetActive(false);
+    }
     void OnEnable(){if(ui)ui.SetActive(true);}
     void OnDestroy()
     {
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
+        if(batal) batal.onClick.RemoveListener(CatatBatal);
+#endif
         if(ui)Destroy(ui);
         if(kamera) {kamera.targetTexture=null;Destroy(kamera.gameObject);}
         if(rt){rt.Release();Destroy(rt);}

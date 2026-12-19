@@ -105,3 +105,6 @@ InitTestScene*.unity*
 .venv/
 venv/
 __pycache__/
+
+/Rilis/
+/Build/
